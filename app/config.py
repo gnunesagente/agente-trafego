@@ -1,0 +1,67 @@
+"""Configuração do Agente de Tráfego (tudo por variáveis de ambiente; nunca coloque chaves no código)."""
+import os
+
+
+def _f(nome, padrao=None):
+    v = os.getenv(nome)
+    return float(v) if v not in (None, "") else padrao
+
+
+# --- Claude ---
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
+CLAUDE_MODEL = os.getenv("CLAUDE_MODEL", "claude-sonnet-5-6")
+
+# --- WhatsApp (coexistência: só LEITURA das conversas dos dois números) ---
+WA_VERIFY_TOKEN = os.getenv("WA_VERIFY_TOKEN", "")
+WA_APP_SECRET = os.getenv("WA_APP_SECRET", "")
+WA_TOKEN = os.getenv("WA_TOKEN", "")                    # para baixar áudio/foto (opcional)
+WA_API_VERSION = os.getenv("WA_API_VERSION", "v21.0")
+# phone_number_id de cada empresa → nome. Ex.: 123456:RENAN,789012:GNUNES
+NUMEROS = {}
+for item in os.getenv("WA_NUMEROS", "").split(","):
+    if ":" in item:
+        pid, emp = item.split(":", 1)
+        NUMEROS[pid.strip()] = emp.strip().upper()
+
+# --- Google Ads API ---
+GADS_DEVELOPER_TOKEN = os.getenv("GADS_DEVELOPER_TOKEN", "")
+GADS_CLIENT_ID = os.getenv("GADS_CLIENT_ID", "")
+GADS_CLIENT_SECRET = os.getenv("GADS_CLIENT_SECRET", "")
+GADS_REFRESH_TOKEN = os.getenv("GADS_REFRESH_TOKEN", "")
+GADS_LOGIN_CUSTOMER_ID = os.getenv("GADS_LOGIN_CUSTOMER_ID", "").replace("-", "")   # conta MCC
+# contas: RENAN:1234567890,GNUNES:0987654321
+CONTAS_ADS = {}
+for item in os.getenv("GADS_CONTAS", "").split(","):
+    if ":" in item:
+        emp, cid = item.split(":", 1)
+        CONTAS_ADS[emp.strip().upper()] = cid.strip().replace("-", "")
+
+# --- Meta Ads (Facebook/Instagram) — opcional ---
+META_ADS_TOKEN = os.getenv("META_ADS_TOKEN", "")
+CONTAS_META = {}
+for item in os.getenv("META_CONTAS", "").split(","):
+    if ":" in item:
+        emp, cid = item.split(":", 1)
+        CONTAS_META[emp.strip().upper()] = cid.strip() if cid.strip().startswith("act_") else "act_" + cid.strip()
+
+# --- Travas de segurança (o agente age sozinho, mas dentro destes limites) ---
+MAX_AUMENTO_VERBA_PCT = _f("MAX_AUMENTO_VERBA_PCT", 20.0)      # por campanha, por dia
+MAX_REDUCAO_VERBA_PCT = _f("MAX_REDUCAO_VERBA_PCT", 50.0)
+# teto de verba diária somada de cada conta (R$). Vazio = nunca passar do total atual de hoje.
+TETO_DIARIO = {"RENAN": _f("TETO_DIARIO_RENAN"), "GNUNES": _f("TETO_DIARIO_GNUNES")}
+MAX_ACOES_POR_DIA = int(_f("MAX_ACOES_POR_DIA", 15))
+
+# --- E-mail do relatório ---
+EMAIL_PARA = os.getenv("EMAIL_PARA", "areiaepedrametro@hotmail.com")
+RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
+EMAIL_DE = os.getenv("EMAIL_DE", "Gestor de Tráfego <onboarding@resend.dev>")
+SMTP_HOST = os.getenv("SMTP_HOST", "")
+SMTP_PORT = int(_f("SMTP_PORT", 587))
+SMTP_USER = os.getenv("SMTP_USER", "")
+SMTP_PASS = os.getenv("SMTP_PASS", "")
+
+# --- Geral ---
+DB_PATH = os.getenv("DB_PATH", "/data/trafego.db")
+TZ = os.getenv("TZ_AGENDA", "America/Sao_Paulo")
+HORA_RELATORIO = int(_f("HORA_RELATORIO", 7))
+MINUTO_RELATORIO = int(_f("MINUTO_RELATORIO", 30))

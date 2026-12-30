@@ -1,0 +1,91 @@
+"""Servidor do Agente de Tráfego: recebe (só lê) as conversas dos dois WhatsApps e roda a análise diária."""
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, PlainTextResponse
+
+from . import agent, config, db, email_envio, whatsapp_in
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+log = logging.getLogger("main")
+agenda = AsyncIOScheduler(timezone=config.TZ)
+_rodando = asyncio.Lock()
+
+
+async def rodar_relatorio():
+    if _rodando.locked():
+        return
+    async with _rodando:
+        try:
+            texto = await asyncio.to_thread(agent.rodar_dia)
+            assunto = (texto.splitlines()[0] if texto else "Gestor de tráfego")[:120]
+            ok = await asyncio.to_thread(email_envio.enviar, assunto, texto or "(sem relatório)")
+            db.execute("UPDATE relatorios SET enviado=? WHERE id=(SELECT max(id) FROM relatorios)", (1 if ok else 0,))
+            log.info("relatório do dia pronto (e-mail %s)", "enviado" if ok else "NÃO enviado")
+        except Exception:
+            log.exception("falha no relatório do dia")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    db.init()
+    agenda.add_job(rodar_relatorio, "cron", hour=config.HORA_RELATORIO, minute=config.MINUTO_RELATORIO, id="relatorio")
+    agenda.start()
+    log.info("Agente de Tráfego iniciado. Números: %s | contas Ads: %s", config.NUMEROS, list(config.CONTAS_ADS))
+    yield
+    agenda.shutdown()
+
+
+app = FastAPI(title="Agente de Tráfego", lifespan=lifespan)
+
+
+@app.get("/")
+async def raiz():
+    n = db.rows("SELECT count(*) n FROM mensagens")[0]["n"]
+    return {"ok": True, "mensagens_lidas": n}
+
+
+@app.get("/webhook")
+async def verificar(request: Request):
+    p = request.query_params
+    if p.get("hub.mode") == "subscribe" and p.get("hub.verify_token") == config.WA_VERIFY_TOKEN and config.WA_VERIFY_TOKEN:
+        return PlainTextResponse(p.get("hub.challenge", ""))
+    raise HTTPException(403, "token inválido")
+
+
+@app.post("/webhook")
+async def receber(request: Request):
+    corpo = await request.body()
+    if not whatsapp_in.assinatura_valida(corpo, request.headers.get("X-Hub-Signature-256")):
+        raise HTTPException(401, "assinatura inválida")
+    novas = sum(db.salvar_mensagem(m) for m in whatsapp_in.extrair(await request.json()))
+    if novas:
+        log.info("%s mensagens novas guardadas", novas)
+    return {"ok": True}
+
+
+@app.post("/rodar-agora")
+async def rodar_agora(request: Request):
+    """Dispara o relatório na hora (protegido pela mesma senha do webhook)."""
+    if request.query_params.get("senha") != config.WA_VERIFY_TOKEN or not config.WA_VERIFY_TOKEN:
+        raise HTTPException(403, "senha inválida")
+    asyncio.create_task(rodar_relatorio())
+    return {"ok": True, "status": "rodando; o e-mail chega em alguns minutos"}
+
+
+PRIVACIDADE = """<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Privacidade – Agente de Tráfego</title></head>
+<body style="font-family:Arial;max-width:760px;margin:40px auto;line-height:1.5">
+<h1>Política de Privacidade – Agente de Tráfego (Grupo MN)</h1>
+<p>Ferramenta interna do Grupo MN (R H Marchesini Neves Materiais de Construção e G NUNES Areia Pedra &amp; Transportes) que lê as
+conversas dos WhatsApps comerciais das empresas e os resultados de anúncios, para medir de onde vêm os clientes e melhorar a
+publicidade. Não envia mensagens, não vende dados e não usa os dados para outra finalidade. Os dados ficam em servidor
+protegido e são processados pela Meta, Google, Anthropic e Railway apenas para o funcionamento do serviço.
+Pedidos de acesso ou exclusão (LGPD): areiaepedrametro@hotmail.com.</p></body></html>"""
+
+
+@app.get("/privacidade", response_class=HTMLResponse)
+async def privacidade():
+    return PRIVACIDADE
