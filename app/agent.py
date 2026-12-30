@@ -77,7 +77,7 @@ def executar(nome: str, a: dict):
     try:
         e = (a.get("empresa") or "").upper()
         if nome.startswith("ads_") and not ads.disponivel():
-            return {"erro": "Google Ads ainda não está ligado (falta a chave de desenvolvedor/autorização)."}
+            return {"erro": "Google Ads ainda não está ligado (falta configurar a conta de serviço)."}
         if nome == "ads_desempenho":
             return ads.desempenho(e, a.get("periodo") or "LAST_7_DAYS")
         if nome == "ads_termos_pesquisa":
@@ -143,7 +143,9 @@ def rodar_dia() -> str:
     aprend = db.rows("SELECT data, tema, texto FROM aprendizados ORDER BY id DESC LIMIT 60")
     contexto = (f"Hoje é {hoje} ({agora():%A}). Analise o dia de ontem ({ontem}) e os últimos 7 dias.\n"
                 f"Google Ads ligado: {'sim' if ads.disponivel() else 'NÃO (ainda falta configurar)'}; "
-                f"Facebook Ads ligado: {'sim' if meta_ads.disponivel() else 'não'}.\n\n"
+                + ("MODO SÓ LEITURA: não use as ferramentas que alteram campanhas; escreva as mudanças como sugestões. "
+                   if config.GADS_SOMENTE_LEITURA else "")
+                + f"Facebook Ads ligado: {'sim' if meta_ads.disponivel() else 'não'}.\n\n"
                 "# Aprendizados anteriores\n" + ("\n".join(f"- {a['data']} [{a['tema']}] {a['texto']}" for a in reversed(aprend)) or "(nenhum ainda)")
                 + "\n\n# WhatsApp de ontem\n" + resumo_whatsapp(ontem))
     msgs = [{"role": "user", "content": contexto}]

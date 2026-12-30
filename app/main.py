@@ -7,7 +7,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
 
-from . import agent, config, db, email_envio, whatsapp_in
+from . import ads, agent, config, db, email_envio, whatsapp_in
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("main")
@@ -29,13 +29,23 @@ async def rodar_relatorio():
             log.exception("falha no relatório do dia")
 
 
+async def conferir_ads():
+    if not ads.disponivel():
+        log.info("Google Ads ainda não configurado")
+        return
+    res = await asyncio.to_thread(ads.testar_acesso)
+    log.info("Teste do Google Ads: %s | só leitura: %s", res, "sim" if config.GADS_SOMENTE_LEITURA else "NÃO")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init()
     agenda.add_job(rodar_relatorio, "cron", hour=config.HORA_RELATORIO, minute=config.MINUTO_RELATORIO, id="relatorio")
     agenda.start()
     log.info("Agente de Tráfego iniciado. Números: %s | contas Ads: %s", config.NUMEROS, list(config.CONTAS_ADS))
+    tarefa = asyncio.create_task(conferir_ads())
     yield
+    tarefa.cancel()
     agenda.shutdown()
 
 

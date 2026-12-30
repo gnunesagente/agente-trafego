@@ -24,6 +24,11 @@ for item in os.getenv("WA_NUMEROS", "").split(","):
         NUMEROS[pid.strip()] = emp.strip().upper()
 
 # --- Google Ads API ---
+# Jeito atual: conta de serviço (conteúdo inteiro do arquivo .json, guardado só no Railway).
+GADS_SERVICE_ACCOUNT_JSON = os.getenv("GADS_SERVICE_ACCOUNT_JSON", "").strip()
+# Começa em SÓ LEITURA. Para liberar mudanças nas campanhas: GADS_SOMENTE_LEITURA=nao
+GADS_SOMENTE_LEITURA = os.getenv("GADS_SOMENTE_LEITURA", "sim").strip().lower() not in ("nao", "não", "false", "0")
+# Jeito antigo (OAuth + chave de desenvolvedor), mantido só por compatibilidade:
 GADS_DEVELOPER_TOKEN = os.getenv("GADS_DEVELOPER_TOKEN", "")
 GADS_CLIENT_ID = os.getenv("GADS_CLIENT_ID", "")
 GADS_CLIENT_SECRET = os.getenv("GADS_CLIENT_SECRET", "")

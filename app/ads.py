@@ -1,4 +1,5 @@
 """Google Ads: leitura de resultados e ações (com travas de segurança)."""
+import json
 import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -14,13 +15,29 @@ def hoje() -> str:
 
 
 def disponivel() -> bool:
-    return bool(config.GADS_DEVELOPER_TOKEN and config.GADS_REFRESH_TOKEN and config.CONTAS_ADS)
+    tem_acesso = config.GADS_SERVICE_ACCOUNT_JSON or (config.GADS_DEVELOPER_TOKEN and config.GADS_REFRESH_TOKEN)
+    return bool(tem_acesso and config.CONTAS_ADS)
+
+
+def _credencial_servico():
+    from google.oauth2 import service_account
+    try:
+        info = json.loads(config.GADS_SERVICE_ACCOUNT_JSON)
+        return service_account.Credentials.from_service_account_info(
+            info, scopes=["https://www.googleapis.com/auth/adwords"])
+    except Exception:
+        # não repassa o erro original: ele poderia mostrar pedaços da chave no log
+        raise ValueError("GADS_SERVICE_ACCOUNT_JSON inválida: cole o conteúdo inteiro do arquivo .json") from None
 
 
 def cliente():
     global _cliente
     if _cliente is None:
         from google.ads.googleads.client import GoogleAdsClient
+        if config.GADS_SERVICE_ACCOUNT_JSON:
+            _cliente = GoogleAdsClient(credentials=_credencial_servico(), use_proto_plus=True,
+                                       login_customer_id=config.GADS_LOGIN_CUSTOMER_ID or None)
+            return _cliente
         cfg = {"developer_token": config.GADS_DEVELOPER_TOKEN, "client_id": config.GADS_CLIENT_ID,
                "client_secret": config.GADS_CLIENT_SECRET, "refresh_token": config.GADS_REFRESH_TOKEN,
                "use_proto_plus": True}
@@ -102,12 +119,26 @@ def por_hora_e_dia(empresa: str) -> list:
                    for k, v in agg.items()], key=lambda x: -x["custo"])[:60]
 
 
+def testar_acesso() -> dict:
+    """Leitura simples em cada conta, para conferir no log se a ligação funciona."""
+    res = {}
+    for empresa in config.CONTAS_ADS:
+        try:
+            n = len(_query(empresa, "SELECT campaign.id FROM campaign WHERE campaign.status != 'REMOVED'"))
+            res[empresa] = f"OK ({n} campanhas)"
+        except Exception as ex:
+            res[empresa] = f"ERRO: {str(ex)[:400]}"
+    return res
+
+
 # ------------------------------------------------------------------ travas
 def _acoes_hoje() -> int:
     return len([a for a in db.acoes_de(hoje()) if a["plataforma"] == "google_ads" and a["tipo"] != "verba_inicial"])
 
 
 def _checar_limite():
+    if config.GADS_SOMENTE_LEITURA:
+        raise PermissionError("modo só leitura: nada foi alterado; coloque como sugestão no relatório")
     if _acoes_hoje() >= config.MAX_ACOES_POR_DIA:
         raise PermissionError(f"limite de {config.MAX_ACOES_POR_DIA} ações por dia atingido")
 

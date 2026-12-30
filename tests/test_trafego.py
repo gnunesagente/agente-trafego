@@ -46,6 +46,13 @@ class FakeOp:
 ads._cliente = types.SimpleNamespace(get_type=lambda n: FakeOp(), get_service=lambda n: FakeSvc())
 config.CONTAS_ADS["RENAN"] = "123"
 config.GADS_DEVELOPER_TOKEN = config.GADS_REFRESH_TOKEN = "x"
+# modo só leitura (padrão) recusa toda alteração
+assert config.GADS_SOMENTE_LEITURA is True
+for nome, extra in [("ads_alterar_verba", {"nova_verba": 90}), ("ads_negativar_termo", {"termo": "x"}),
+                    ("ads_adicionar_palavra", {"grupo_id": 1, "palavra": "x"}), ("ads_pausar_palavra", {"grupo_id": 1, "criterio_id": 1})]:
+    r = agent.executar(nome, {"empresa": "RENAN", "campanha_id": 1, "motivo": "t", **extra})
+    assert "só leitura" in r.get("recusado_pela_trava", ""), (nome, r)
+config.GADS_SOMENTE_LEITURA = False
 r = agent.executar("ads_alterar_verba", {"empresa": "RENAN", "campanha_id": 1, "nova_verba": 150, "motivo": "t"})
 assert "recusado_pela_trava" in r, r   # +50% não pode
 r = agent.executar("ads_alterar_verba", {"empresa": "RENAN", "campanha_id": 1, "nova_verba": 115, "motivo": "t"})
