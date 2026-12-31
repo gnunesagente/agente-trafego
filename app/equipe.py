@@ -141,6 +141,8 @@ TOOLS_MARKETING = [
     {"name": "buscar_ideias", "description": "Busca ideias novas (tendências) e manda para o dono aprovar.", "input_schema": {"type": "object", "properties": {}}},
     {"name": "produzir", "description": "Produz as imagens/vídeos das ideias aprovadas.", "input_schema": {"type": "object", "properties": {}}},
     {"name": "criar_opcoes_personagem", "description": "Cria as 3 opções de rosto do Seu Tonico para o dono escolher.", "input_schema": {"type": "object", "properties": {}}},
+    {"name": "refazer_personagem", "description": "O dono não gostou do rosto: cria 3 opções NOVAS seguindo o pedido dele (escreva o pedido com as palavras do dono).",
+     "input_schema": {"type": "object", "properties": {"pedido": {"type": "string"}}, "required": ["pedido"]}},
 ]
 
 
@@ -155,6 +157,8 @@ def _exec_marketing(nome, a):
     if nome == "produzir":
         marketing.produzir_pendentes()
         return {"ok": True, "situacao": marketing.resumo()}
+    if nome == "refazer_personagem":
+        return {"resultado": marketing.refazer_personagem(a.get("pedido", ""))}
     if nome == "criar_opcoes_personagem":
         return {"resultado": marketing.criar_opcoes_personagem() or "nada feito"}
     return {"erro": "ferramenta desconhecida"}

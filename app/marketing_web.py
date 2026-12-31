@@ -3,10 +3,10 @@ import html
 import json
 import os
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
 
-from . import ads, db, marketing, postagem
+from . import ads, config, db, marketing, postagem
 
 rota = APIRouter(prefix="/marketing")
 CAB = {"Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex", "Cache-Control": "no-store"}
@@ -130,6 +130,29 @@ def escolher_personagem(token: str, tarefas: BackgroundTasks):
     marketing._cfg("personagem", _arquivo(token, "personagem")["caminho"])
     tarefas.add_task(marketing.produzir_pendentes)
     return _pagina("<h1>Pronto!</h1><p>Esse é o Seu Tonico oficial.</p>")
+
+
+def _senha(senha):
+    if not config.WA_VERIFY_TOKEN or senha != config.WA_VERIFY_TOKEN:
+        raise HTTPException(403, "senha inválida")
+
+
+@rota.get("/novo-rosto")
+def novo_rosto_pagina(senha: str = ""):
+    _senha(senha)
+    return _pagina("<h1>Como você quer o Seu Tonico?</h1>"
+                   f"<form method='post' action='/marketing/novo-rosto'><input type='hidden' name='senha' value='{html.escape(senha)}'>"
+                   "<textarea name='pedido' rows='5' style='width:100%;font-size:16px' placeholder='Ex.: mais novo, uns 40 anos, sem bigode, mais forte, rosto mais sério, camisa laranja da obra'></textarea>"
+                   "<br><button>Fazer 3 novas opções</button></form>")
+
+
+@rota.post("/novo-rosto")
+async def novo_rosto(request: Request, tarefas: BackgroundTasks):
+    from urllib.parse import parse_qs
+    d = {k: v[0] for k, v in parse_qs((await request.body()).decode("utf-8", "replace")).items()}
+    _senha(d.get("senha", ""))
+    tarefas.add_task(marketing.refazer_personagem, d.get("pedido", ""))
+    return _pagina("<h1>Pedido recebido</h1><p>Em uns 2 minutos chegam 3 opções novas no seu e-mail.</p>")
 
 
 @rota.get("/arquivo/{token}")

@@ -169,6 +169,21 @@ def personagem() -> bytes | None:
     return None
 
 
+def refazer_personagem(pedido: str = "") -> str:
+    """O dono não gostou: faz 3 opções novas seguindo o que ele pediu. O rosto atual vale até ele escolher outro."""
+    db.execute("UPDATE mk_arquivos SET tipo='personagem_antigo' WHERE tipo='personagem' AND caminho<>?", (_cfg("personagem") or "",))
+    _cfg("opcoes_personagem", "")
+    _cfg("pedido_personagem", (pedido or "").strip()[:800])
+    escolhido = _cfg("personagem")
+    _cfg("personagem", "")
+    try:
+        r = criar_opcoes_personagem()
+    finally:
+        if not _cfg("personagem") and escolhido:
+            _cfg("personagem", escolhido)    # se falhar, continua com o rosto que já tinha
+    return r or "nada feito"
+
+
 def criar_opcoes_personagem():
     """Uma vez só: faz 3 versões do Seu Tonico para o dono escolher."""
     ja_tem = db.rows("SELECT count(*) n FROM mk_arquivos WHERE tipo='personagem'")[0]["n"]
@@ -178,7 +193,9 @@ def criar_opcoes_personagem():
     corpo, n, erro = "<h2>Escolha o Seu Tonico</h2><p>A versão escolhida será usada em todos os vídeos.</p>", 0, None
     for v in VARIACOES:
         try:
-            token = _guardar(None, "personagem", "png", gemini.imagem(f"{PERSONAGEM} {v}. Full body, front view, neutral light background.", formato="4:5"))
+            pedido = _cfg("pedido_personagem")
+            extra = f" Owner's requested changes (in Portuguese, follow them closely): {pedido}." if pedido else ""
+            token = _guardar(None, "personagem", "png", gemini.imagem(f"{PERSONAGEM}{extra} {v}. Full body, front view, neutral light background.", formato="4:5"))
         except Exception as ex:
             log.exception("personagem")
             erro = str(ex)[:300]
@@ -189,6 +206,8 @@ def criar_opcoes_personagem():
             corpo += "<p><b>A equipe escolheu esta (opção 1) para começar. Se quiser outra, clique nela.</b></p>"
         corpo += f"<p><img src='{_link('arquivo/' + token)}' width='300'></p>" + _botao(f"Quero a opção {n}", _link(f"personagem/{token}"))
     if n:
+        corpo += ("<hr><p><b>Não gostou de nenhum?</b> Escreva como você quer o Seu Tonico (idade, rosto, roupa, jeito) e a equipe faz 3 novas.</p>"
+                  + _botao("Não gostei, quero outras", f"{config.URL_PUBLICA}/marketing/novo-rosto?senha={config.WA_VERIFY_TOKEN}"))
         _email("Escolha o rosto do Seu Tonico", corpo)
         return f"{n} opções criadas e enviadas por e-mail"
     else:
