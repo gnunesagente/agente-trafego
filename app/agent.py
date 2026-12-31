@@ -138,7 +138,7 @@ def resumo_whatsapp(dia: str, limite_chars: int = 28000) -> str:
     return txt[:limite_chars] + ("\n[...cortado]" if len(txt) > limite_chars else "")
 
 
-def rodar_dia() -> str:
+def rodar_dia(extra: str = "") -> str:
     hoje = agora().strftime("%Y-%m-%d")
     ontem = (agora() - timedelta(days=1)).strftime("%Y-%m-%d")
     aprend = db.rows("SELECT data, tema, texto FROM aprendizados ORDER BY id DESC LIMIT 60")
@@ -148,6 +148,7 @@ def rodar_dia() -> str:
                    if config.GADS_SOMENTE_LEITURA else "")
                 + f"Facebook Ads ligado: {'sim' if meta_ads.disponivel() else 'não'}.\n\n"
                 "# Aprendizados anteriores\n" + ("\n".join(f"- {a['data']} [{a['tema']}] {a['texto']}" for a in reversed(aprend)) or "(nenhum ainda)")
+                + "\n\n# Posts do marketing (Seu Tonico)\n" + (extra or "(nada ainda)")
                 + "\n\n# WhatsApp de ontem\n" + resumo_whatsapp(ontem))
     msgs = [{"role": "user", "content": contexto}]
     texto_final = ""

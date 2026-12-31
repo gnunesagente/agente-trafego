@@ -20,7 +20,7 @@ async def rodar_relatorio():
         return
     async with _rodando:
         try:
-            texto = await asyncio.to_thread(agent.rodar_dia)
+            texto = await asyncio.to_thread(agent.rodar_dia, marketing.resumo())
             assunto = (texto.splitlines()[0] if texto else "Gestor de tráfego")[:120]
             ok = await asyncio.to_thread(email_envio.enviar, assunto, texto or "(sem relatório)")
             db.execute("UPDATE relatorios SET enviado=? WHERE id=(SELECT max(id) FROM relatorios)", (1 if ok else 0,))
@@ -56,6 +56,20 @@ async def gerente_ronda():
         log.exception("falha na ronda do gerente")
 
 
+async def gerente_estudo():
+    try:
+        await asyncio.to_thread(gerente.estudar)
+    except Exception:
+        log.exception("falha no estudo do gerente")
+
+
+async def post_do_dia():
+    try:
+        await asyncio.to_thread(marketing.post_do_dia)
+    except Exception:
+        log.exception("falha no post do dia")
+
+
 async def gerente_cobranca():
     try:
         await asyncio.to_thread(gerente.cobranca)
@@ -77,11 +91,13 @@ async def lifespan(app: FastAPI):
     agenda.add_job(rodar_relatorio, "cron", hour=config.HORA_RELATORIO, minute=config.MINUTO_RELATORIO, id="relatorio")
     marketing.init()
     gerente.init()
+    agenda.add_job(gerente_estudo, "cron", hour=6, minute=30, id="gerente_estudo")
     agenda.add_job(gerente_ronda, "cron", minute="5,35", id="gerente_ronda")
     agenda.add_job(gerente_cobranca, "cron", hour="8,17", minute=45, id="gerente_cobranca")
     if config.MK_ATIVO:
         agenda.add_job(rodar_marketing, "cron", day_of_week="mon", hour=8, minute=10, id="tendencias")
         agenda.add_job(produzir_marketing, "interval", minutes=30, id="criacao")
+        agenda.add_job(post_do_dia, "cron", hour=9, minute=15, id="post_do_dia")
     agenda.start()
     log.info("Marketing: %s | criação de imagem/vídeo: %s", "ligado" if config.MK_ATIVO else "desligado",
              "pronta" if config.GEMINI_API_KEY else "aguardando a chave do Google AI")

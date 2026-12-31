@@ -74,6 +74,8 @@ MK_TETO_USD_MES = _f("MK_TETO_USD_MES", 10.0)
 MK_PASTA = os.getenv("MK_PASTA", "/data/marketing")
 URL_PUBLICA = os.getenv("URL_PUBLICA") or "https://" + os.getenv("RAILWAY_PUBLIC_DOMAIN", "agente-trafego-production.up.railway.app")
 
+META_POSTAGEM = False     # publicação automática ainda não existe; ligar só quando estiver montada e testada
+
 # --- Gerente (confere e cobra os outros agentes) ---
 URL_FINANCEIRO = os.getenv("URL_FINANCEIRO", "https://web-production-f718f9c9.up.railway.app")
 # lembretes: AAAA-MM-DD|texto, separados por ;

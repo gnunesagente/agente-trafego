@@ -10,8 +10,8 @@ from . import ads, config, db
 log = logging.getLogger("gemini")
 HOST = "generativelanguage.googleapis.com"
 URL = f"https://{HOST}/v1beta/interactions"
-# estimativas com folga, só para o teto interno (a conta oficial é a do Google)
-CUSTO_IMAGEM, CUSTO_SEG_VIDEO = 0.10, 0.10
+# estimativas, só para o teto interno (a conta oficial é a do Google)
+CUSTO_IMAGEM, CUSTO_SEG_VIDEO = 0.07, 0.08
 
 
 def disponivel() -> bool:

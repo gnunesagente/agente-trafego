@@ -25,4 +25,19 @@ gerente.cobranca(T(17, 45)); a, t = emails[-1]
 assert "Saco ou granel" in t and "/marketing/ideia/tok" in t and "Pagar o Google AI" in t and "fora do ar" in t and "Railway: o" not in t
 db.execute("UPDATE relatorios SET enviado=0")
 gerente.ronda(refaz, T(11)); assert refeitos == [1]                                              # só refaz uma vez por dia
+import types
+from app import agent
+class B:
+    def __init__(s, **k): s.__dict__.update(k)
+    def model_dump(s): return dict(s.__dict__)
+passo = []
+def create(**k):
+    passo.append({t["name"] for t in k["tools"]})
+    if len(passo) == 1:
+        return types.SimpleNamespace(stop_reason="tool_use", content=[B(type="tool_use", id=str(n), name="salvar_aprendizado", input={"tema": "criacao", "texto": f"dica {n}"}) for n in range(6)])
+    return types.SimpleNamespace(stop_reason="end_turn", content=[B(type="text", text="Estudei fotos de obra.")])
+agent._cli, agent._modelo = types.SimpleNamespace(messages=types.SimpleNamespace(create=create)), "fake"
+gerente.estudar()
+assert passo[0] == {"salvar_aprendizado", "web_search"} and len(db.rows("SELECT * FROM aprendizados")) == 4
+gerente.cobranca(); assert "Estudei fotos de obra." in emails[-1][1]
 print("OK gerente")
