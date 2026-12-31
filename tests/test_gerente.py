@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 from app import ads, db, email_envio, gerente, main, marketing
 
 emails, refeitos = [], []
-email_envio.enviar = lambda a, t, h=None: emails.append((a, t)) or True
+email_envio.enviar = lambda a, t, h=None, cabecalhos=None: emails.append((a, t)) or True
 ads.disponivel, ads.testar_acesso = (lambda: True), (lambda: {"RENAN": "OK (7)", "GNUNES": "OK (4)"})
 no_ar = {"v": True}
 gerente._financeiro_no_ar = lambda: no_ar["v"]
@@ -20,7 +20,7 @@ def refaz(): refeitos.append(1); db.execute("INSERT INTO relatorios (data, texto
 gerente.ronda(refaz, T(8)); assert refeitos == [1] and not emails                                # atrasou: refez e resolveu
 no_ar["v"] = False
 gerente.ronda(refaz, T(23)); assert not emails                                                   # de noite não incomoda
-gerente.ronda(refaz, T(9)); gerente.ronda(refaz, T(10)); assert len(emails) == 1 and "fora do ar" in emails[0][1]  # avisa uma vez
+gerente.ronda(refaz, T(9)); gerente.ronda(refaz, T(10)); assert not emails   # avisos agora vão pela conversa do gerente
 gerente.cobranca(T(17, 45)); a, t = emails[-1]
 assert "Saco ou granel" in t and "/marketing/ideia/tok" in t and "Pagar o Google AI" in t and "fora do ar" in t and "Railway: o" not in t
 db.execute("UPDATE relatorios SET enviado=0")
