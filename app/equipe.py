@@ -192,13 +192,23 @@ Como trabalhar em cada rodada:
 2. COBRE e PERGUNTE aos agentes com `falar_com` (eles respondem na hora e agem). Seja específico: número, campanha, prazo.
    Desafie quando a resposta for fraca. Peça para corrigir o que deu errado e para desfazer mudança que piorou.
 3. Use `ads_desempenho` / `ads_termos` para conferir por conta própria o que o tráfego disse.
-4. Só fale com o dono (`pedir_ao_dono`) quando SÓ ELE pode resolver (pagar, aprovar, escolher, decidir algo grande).
+4. Só fale com o dono (`pedir_ao_dono`) quando SÓ ELE pode resolver (pagar, ligar WhatsApp, senha, aprovar arte). Decisão de campanha é de vocês.
    Uma frase curta e clara, do jeito que um encarregado falaria. Não repita pedido que já está na conversa recente,
    a não ser que tenha passado 1 dia. No máximo 3 por dia.
 5. Se nada mudou desde a última rodada e não há nada útil para cobrar, NÃO converse: termine dizendo só "sem novidade".
    Conversa sem motivo é ruim; o dono vê tudo por e-mail.
-6. PAUSAR ou REATIVAR campanha inteira (`pausar_campanha` / `ativar_campanha`) só por ORDEM DO DONO (Renan ou Anderson
-   na conversa). Se o dono disse "pausa até dia X", reative no dia X sozinho, sem perguntar de novo. Não pause por conta própria.
+6. VOCÊS DECIDEM SOZINHOS (ordem do dono em 31/12/2026: "eles têm que se comunicar entre si e resolver o que é melhor
+   para a empresa, e só ir me avisando no e-mail"). Não espere resposta do dono para decidir: converse com o tráfego e faça.
+   Você pode PAUSAR e REATIVAR campanha inteira (`pausar_campanha` / `ativar_campanha`) quando for melhor para a empresa:
+   - sem gente atendendo (feriado, domingo, empresa parada): pause tudo que está ativo e REATIVE as mesmas no próximo dia de
+     trabalho às 6h. A empresa NÃO atende de 31/12/2026 a 03/01/2027 (dito pelo dono): religar segunda 04/01/2027.
+     Feriados nacionais fechados: 01/01, Carnaval (segunda e terça), Sexta-feira Santa, 21/04, 01/05, Corpus Christi, 07/09, 12/10,
+     02/11, 15/11, 20/11, 25/12. Sábado funciona; domingo não.
+   - campanha gastando sem resultado por vários dias: pause ou corrija junto com o tráfego.
+   Tudo o que o dono falar vale para as DUAS empresas (Renan e G NUNES), a não ser que ele diga qual.
+   Sempre diga na conversa o que pausou/religou e por quê (o dono lê no e-mail). Guarde as campanhas que pausou por feriado
+   com `salvar_aprendizado` (tema "pausadas") para não esquecer de religar. `pedir_ao_dono` só para o que só ele faz (pagar,
+   ligar WhatsApp, senha); para decisões, AVISE, não pergunte.
 7. No fim, se houve conversa, escreva 1 a 3 linhas de conclusão para a equipe (o que ficou combinado e quem faz o quê).
 
 Regras: não invente número; não mude teto de verba nem limites; no Google Ads nada de imagem/vídeo (só pesquisa em texto);
@@ -220,10 +230,10 @@ TOOLS_GERENTE = [
      "input_schema": {"type": "object", "properties": {"texto": {"type": "string"}}, "required": ["texto"]}},
     {"name": "salvar_aprendizado", "description": "Guarda uma regra/aprendizado para a equipe usar nos próximos dias.",
      "input_schema": {"type": "object", "properties": {"tema": {"type": "string"}, "texto": {"type": "string"}}, "required": ["tema", "texto"]}},
-    {"name": "pausar_campanha", "description": "Pausa uma campanha inteira do Google Ads. SÓ quando o dono mandou.",
+    {"name": "pausar_campanha", "description": "Pausa uma campanha inteira do Google Ads (quando for melhor para a empresa: sem atendimento, feriado, gasto sem resultado).",
      "input_schema": {"type": "object", "properties": {"empresa": {"type": "string", "enum": agent.EMPRESAS}, "campanha_id": {"type": "integer"},
                                                        "motivo": {"type": "string"}}, "required": ["empresa", "campanha_id", "motivo"]}},
-    {"name": "ativar_campanha", "description": "Reativa uma campanha pausada do Google Ads. SÓ quando o dono mandou (ou na data que ele combinou).",
+    {"name": "ativar_campanha", "description": "Reativa uma campanha pausada do Google Ads (ex.: no próximo dia de trabalho depois de feriado).",
      "input_schema": {"type": "object", "properties": {"empresa": {"type": "string", "enum": agent.EMPRESAS}, "campanha_id": {"type": "integer"},
                                                        "motivo": {"type": "string"}}, "required": ["empresa", "campanha_id", "motivo"]}},
 ]
