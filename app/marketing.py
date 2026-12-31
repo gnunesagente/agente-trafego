@@ -190,7 +190,11 @@ def criar_opcoes_personagem():
     if n:
         _email("Escolha o rosto do Seu Tonico", corpo)
     else:
-        _email("Seu Tonico: não consegui criar as imagens", f"<p>O Google respondeu: {html.escape(erro or '')}</p>")
+        _cfg("opcoes_personagem", "")          # tenta de novo sozinho quando o Google liberar
+        if _cfg("aviso_personagem") != ads.hoje():
+            _cfg("aviso_personagem", ads.hoje())
+            _email("Seu Tonico: não consegui criar as imagens", f"<p>O Google respondeu: {html.escape(erro or '')}</p>"
+                   "<p>Tento de novo sozinho a cada 30 minutos; assim que o Google liberar, as opções de rosto chegam aqui.</p>")
 
 
 def autonomo():
