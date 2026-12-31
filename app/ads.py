@@ -132,15 +132,22 @@ def testar_acesso() -> dict:
 
 
 # ------------------------------------------------------------------ travas
-def _acoes_hoje() -> int:
-    return len([a for a in db.acoes_de(hoje()) if a["plataforma"] == "google_ads" and a["tipo"] != "verba_inicial"])
+MAX_NEGATIVAS_POR_DIA = 60   # negativar é de baixo risco: tem limite próprio e não gasta o limite das outras ações
 
 
-def _checar_limite():
+def _acoes_hoje(negativas: bool = False) -> int:
+    return len([a for a in db.acoes_de(hoje()) if a["plataforma"] == "google_ads" and a["tipo"] != "verba_inicial"
+                and (a["tipo"] == "negativar") == negativas])
+
+
+def _checar_limite(negativa: bool = False):
     if config.GADS_SOMENTE_LEITURA:
         raise PermissionError("modo só leitura: nada foi alterado; coloque como sugestão no relatório")
-    if _acoes_hoje() >= config.MAX_ACOES_POR_DIA:
-        raise PermissionError(f"limite de {config.MAX_ACOES_POR_DIA} ações por dia atingido")
+    if negativa:
+        if _acoes_hoje(True) >= MAX_NEGATIVAS_POR_DIA:
+            raise PermissionError(f"limite de {MAX_NEGATIVAS_POR_DIA} negativas por dia atingido")
+    elif _acoes_hoje() >= config.MAX_ACOES_POR_DIA:
+        raise PermissionError(f"limite de {config.MAX_ACOES_POR_DIA} ações por dia atingido (negativas não contam)")
 
 
 def _total_verba(empresa: str) -> float:
@@ -160,7 +167,7 @@ def verba_inicial_do_dia(empresa: str) -> float:
 
 # ------------------------------------------------------------------ ações
 def negativar_termo(empresa: str, campanha_id: int, termo: str, correspondencia: str = "PHRASE") -> dict:
-    _checar_limite()
+    _checar_limite(negativa=True)
     c = cliente()
     op = c.get_type("CampaignCriterionOperation")
     crit = op.create
