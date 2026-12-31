@@ -74,12 +74,16 @@ MK_TETO_USD_MES = _f("MK_TETO_USD_MES", 10.0)
 MK_PASTA = os.getenv("MK_PASTA", "/data/marketing")
 URL_PUBLICA = os.getenv("URL_PUBLICA") or "https://" + os.getenv("RAILWAY_PUBLIC_DOMAIN", "agente-trafego-production.up.railway.app")
 
-META_POSTAGEM = False     # publicação automática ainda não existe; ligar só quando estiver montada e testada
+# --- Publicação no Facebook e Instagram da MN (só o que o dono liberar) ---
+META_TOKEN = os.getenv("META_TOKEN", "").strip()               # chave do usuário agente-marketing, guardada só no Railway
+META_PAGINA_ID = os.getenv("META_PAGINA_ID", "102733896078764")
+META_INSTAGRAM_ID = os.getenv("META_INSTAGRAM_ID", "17841474545043552")
+META_POSTAGEM = os.getenv("META_POSTAGEM", "nao").strip().lower() in ("sim", "true", "1")    # começa desligada
 
 # --- Gerente (confere e cobra os outros agentes) ---
 URL_FINANCEIRO = os.getenv("URL_FINANCEIRO", "https://web-production-f718f9c9.up.railway.app")
 # lembretes: AAAA-MM-DD|texto, separados por ;
-LEMBRETES = [x for x in os.getenv("LEMBRETES", "2027-01-18|Assinar um plano no Railway: o período de teste acaba no fim de janeiro e os agentes podem parar.").split(";") if "|" in x]
+LEMBRETES = [x for x in os.getenv("LEMBRETES", "2027-01-18|Assinar um plano no Railway: o período de teste acaba no fim de janeiro e os agentes podem parar.;2027-02-18|Gerar outra chave da Meta para as postagens: a atual vale 60 dias e vence por volta de 1º de março.").split(";") if "|" in x]
 
 # --- Geral ---
 DB_PATH = os.getenv("DB_PATH", "/data/trafego.db")

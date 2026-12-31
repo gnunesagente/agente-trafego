@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
-from . import ads, agent, config, db, email_envio, gemini, marketing
+from . import ads, agent, config, db, email_envio, gemini, marketing, postagem
 
 log = logging.getLogger("gerente")
 SCHEMA = "CREATE TABLE IF NOT EXISTS ger_avisos (chave TEXT, data TEXT, PRIMARY KEY (chave, data)); CREATE TABLE IF NOT EXISTS ger_estudos (data TEXT PRIMARY KEY, texto TEXT);"
@@ -135,10 +135,22 @@ def conferir(t=None) -> dict:
             if marketing._cfg("opcoes_personagem"):
                 pendencias.append(("personagem", "Escolher o rosto do Seu Tonico (e-mail “Escolha o rosto do Seu Tonico”).", []))
 
-        for r in db.rows("SELECT token, dados FROM mk_ideias WHERE status='pronta' AND entregue_em<? AND entregue_em>=? AND postada_em IS NULL", (dia, corte)):
+        for r in db.rows("SELECT token, dados FROM mk_ideias WHERE status='pronta' AND entregue_em<? AND entregue_em>=? AND postada_em IS NULL AND liberada_em IS NULL", (dia, corte)):
             pendencias.append(("postar", f"Postar “{_titulo(r)}” (já está pronto).", [("Já postei", marketing._link(f"ideia/{r['token']}"))]))
     if not config.META_POSTAGEM:
-        pendencias.append(("instagram", "Ligar o Instagram e o Facebook, para os posts aprovados saírem sozinhos.", []))
+        pendencias.append(("instagram", "Ligar o Instagram e o Facebook, para os posts liberados saírem sozinhos.", []))
+    elif not postagem.configurado():
+        problemas.append(("meta", "A postagem está ligada, mas falta a chave da Meta no Railway."))
+    else:
+        ruim = [f"{k} ({v})" for k, v in postagem.testar().items() if v != "OK"]
+        if ruim:
+            problemas.append(("meta", "Sem acesso para postar: " + "; ".join(ruim)))
+        else:
+            ok.append("Facebook e Instagram: acesso para postar certo.")
+        for r in db.rows("SELECT token, dados FROM mk_ideias WHERE status='pronta' AND liberada_em IS NULL AND postada_em IS NULL ORDER BY id LIMIT 7"):
+            pendencias.append(("liberar", f"Conferir e liberar o post “{_titulo(r)}”.", [("Ver e liberar", marketing._link(f"ideia/{r['token']}"))]))
+        for r in db.rows("SELECT token, dados, post_erro FROM mk_ideias WHERE post_status='erro' AND postada_em IS NULL AND status='pronta'"):
+            pendencias.append(("repostar", f"O post “{_titulo(r)}” não saiu: {r['post_erro']}", [("Tentar de novo", marketing._link(f"ideia/{r['token']}"))]))
 
     if not config.NUMEROS:
         pendencias.append(("whatsapp", "Ligar os WhatsApps da Renan e da G NUNES ao agente, para saber quem virou cliente.", []))

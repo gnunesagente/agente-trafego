@@ -7,9 +7,10 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
 
-from . import ads, agent, config, db, email_envio, gerente, marketing, marketing_web, whatsapp_in
+from . import ads, agent, config, db, email_envio, gerente, marketing, marketing_web, postagem, whatsapp_in
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)      # não registrar endereços completos das chamadas
 log = logging.getLogger("main")
 agenda = AsyncIOScheduler(timezone=config.TZ)
 _rodando = asyncio.Lock()
@@ -77,6 +78,14 @@ async def gerente_cobranca():
         log.exception("falha na cobrança do gerente")
 
 
+async def conferir_meta():
+    if not postagem.configurado():
+        log.info("Postagem na Meta: aguardando a chave META_TOKEN")
+        return
+    res = await asyncio.to_thread(postagem.testar)
+    log.info("Teste da Meta: %s | postagem: %s", res, "LIGADA" if postagem.ligado() else "desligada")
+
+
 async def conferir_ads():
     if not ads.disponivel():
         log.info("Google Ads ainda não configurado")
@@ -102,9 +111,10 @@ async def lifespan(app: FastAPI):
     log.info("Marketing: %s | criação de imagem/vídeo: %s", "ligado" if config.MK_ATIVO else "desligado",
              "pronta" if config.GEMINI_API_KEY else "aguardando a chave do Google AI")
     log.info("Agente de Tráfego iniciado. Números: %s | contas Ads: %s", config.NUMEROS, list(config.CONTAS_ADS))
-    tarefa = asyncio.create_task(conferir_ads())
+    tarefa, tarefa_meta = asyncio.create_task(conferir_ads()), asyncio.create_task(conferir_meta())
     yield
     tarefa.cancel()
+    tarefa_meta.cancel()
     agenda.shutdown()
 
 
@@ -151,7 +161,8 @@ PRIVACIDADE = """<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><
 <h1>Política de Privacidade – Agente de Tráfego (Grupo MN)</h1>
 <p>Ferramenta interna do Grupo MN (R H Marchesini Neves Materiais de Construção e G NUNES Areia Pedra &amp; Transportes) que lê as
 conversas dos WhatsApps comerciais das empresas e os resultados de anúncios, para medir de onde vêm os clientes e melhorar a
-publicidade. Não envia mensagens, não vende dados e não usa os dados para outra finalidade. Os dados ficam em servidor
+publicidade, e que publica conteúdo próprio na Página do Facebook e no Instagram da MN Material de Construção, com aprovação do
+responsável. Não envia mensagens, não vende dados e não usa os dados para outra finalidade. Os dados ficam em servidor
 protegido e são processados pela Meta, Google, Anthropic e Railway apenas para o funcionamento do serviço.
 Pedidos de acesso ou exclusão (LGPD): areiaepedrametro@hotmail.com.</p></body></html>"""
 

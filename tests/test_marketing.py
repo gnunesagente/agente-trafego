@@ -7,8 +7,9 @@ from fastapi.testclient import TestClient
 from app import agent, config, db, email_envio, gemini, main, marketing
 
 emails, pedidos = [], []
+marketing._jpeg = lambda b: b
 email_envio.enviar = lambda a, t, h=None: emails.append((a, h or t)) or True
-ideia = {"formato": "video"} | {k: f"{k} <b>x</b>" for k in ("titulo", "por_que", "fala", "legenda_renan", "legenda_gnunes", "prompt_imagem", "prompt_video")}
+ideia = {"formato": "video"} | {k: f"{k} <b>x</b>" for k in ("titulo", "por_que", "fala", "legenda", "prompt_imagem", "prompt_video")}
 
 
 class B:
