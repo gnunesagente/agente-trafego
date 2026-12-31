@@ -53,3 +53,28 @@ assert "recusado" in ex("pedir_ao_dono", {"texto": "p4"})
 # relatório da manhã entra na conversa
 assert equipe.relatorio_na_conversa("Gestor de tráfego – 01/01\nRENAN: R$ 50") and len(emails) == 2
 print("OK equipe")
+
+# dono manda mensagem: gerente pausa campanha e responde na hora (não conta como pedido ao dono)
+pausadas = []
+ads.mudar_status_campanha = lambda e, cid, ativar, motivo="": pausadas.append((e, cid, ativar)) or {"ok": True}
+passo = {"n": 0}
+def dono(**k):
+    passo["n"] += 1
+    if passo["n"] == 1:
+        assert "MENSAGEM DO DONO AGORA" in k["messages"][0]["content"]
+        return types.SimpleNamespace(stop_reason="tool_use", content=[B(type="tool_use", id="p", name="pausar_campanha",
+                                     input={"empresa": "GNUNES", "campanha_id": 123, "motivo": "feriado"})])
+    return types.SimpleNamespace(stop_reason="end_turn", content=[B(type="text", text="Pausei a campanha 123 da G NUNES. Volto dia 04/01.")])
+agent._cli = types.SimpleNamespace(messages=types.SimpleNamespace(create=dono))
+antes = equipe._pedidos_hoje()
+equipe.responder_dono("pausa tudo até dia 04/01", "e-mail")
+assert pausadas == [("GNUNES", 123, False)], pausadas
+assert equipe._pedidos_hoje() == antes
+assert "Pausei a campanha 123" in emails[-1][2] and "/falar?senha=" in emails[-1][2]
+
+from app import caixa_email
+r = caixa_email.limpar_resposta("Pode pausar sim até dia 4.\r\n\r\nEm qua., 31 de dez. de 2026 08:55, Gestor escreveu:\r\n> Renan, pauso?")
+assert r == "Pode pausar sim até dia 4.", r
+r = caixa_email.limpar_resposta("Sim, pausa.\n________________________________\nDe: Gestor de Tráfego\nEnviado: ...")
+assert r == "Sim, pausa.", r
+print("OK dono")
