@@ -2,7 +2,7 @@
 import io, json, logging, os, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 d = tempfile.mkdtemp()
-os.environ.update(DB_PATH=os.path.join(d, "t.db"), MK_PASTA=os.path.join(d, "mk"), URL_PUBLICA="https://x.test", META_TOKEN="SEGREDO")
+os.environ.update(MK_AUTONOMO="nao", META_POSTAGEM="nao", DB_PATH=os.path.join(d, "t.db"), MK_PASTA=os.path.join(d, "mk"), URL_PUBLICA="https://x.test", META_TOKEN="SEGREDO")
 import httpx
 from PIL import Image
 from fastapi.testclient import TestClient

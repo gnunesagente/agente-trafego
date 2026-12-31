@@ -2,7 +2,7 @@
 import base64, os, sys, tempfile, types
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 d = tempfile.mkdtemp()
-os.environ.update(DB_PATH=os.path.join(d, "t.db"), MK_PASTA=os.path.join(d, "mk"), URL_PUBLICA="https://x.test")
+os.environ.update(MK_AUTONOMO="nao", META_POSTAGEM="nao", DB_PATH=os.path.join(d, "t.db"), MK_PASTA=os.path.join(d, "mk"), URL_PUBLICA="https://x.test")
 from fastapi.testclient import TestClient
 from app import agent, config, db, email_envio, gemini, main, marketing
 
