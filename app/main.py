@@ -42,6 +42,7 @@ async def rodar_marketing():
 
 async def produzir_marketing():
     try:
+        await asyncio.to_thread(marketing.autonomo)
         await asyncio.to_thread(marketing.produzir_pendentes)
     except Exception:
         log.exception("falha no agente de criação")

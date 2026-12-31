@@ -142,13 +142,16 @@ def buscar_ideias() -> int:
         raise RuntimeError("o agente de tendências não entregou ideias")
     lote, videos, base = secrets.token_urlsafe(24), 0, date.fromisoformat(ads.hoje())
     corpo = ("<h2>Posts da semana – Seu Tonico</h2><p>Um post por dia. Aprove tudo de uma vez ou um por um.</p>"
-             + _botao("Ver e aprovar a semana toda", _link(f"semana/{lote}")))
+             + _botao("Ver e aprovar a semana toda", _link(f"semana/{lote}"))) if not config.MK_AUTONOMO else (
+             "<h2>Posts da semana – Seu Tonico</h2><p>A equipe já aprovou e vai publicar 1 por dia sozinha. "
+             "Se não quiser algum, abra e clique em recusar.</p>")
     for n, i in enumerate(ideias, 1):
         formato = "video" if i["formato"] == "video" and videos < 2 else "imagem"
         videos += formato == "video"
         token, quando = secrets.token_urlsafe(24), (base + timedelta(days=n)).isoformat()
-        db.execute("INSERT INTO mk_ideias (token, data, dados, formato, publicar_em, lote) VALUES (?,?,?,?,?,?)",
-                   (token, ads.hoje(), json.dumps(i, ensure_ascii=False), formato, quando, lote))
+        db.execute("INSERT INTO mk_ideias (token, data, dados, formato, publicar_em, lote, status) VALUES (?,?,?,?,?,?,?)",
+                   (token, ads.hoje(), json.dumps(i, ensure_ascii=False), formato, quando, lote,
+                    "aprovada" if config.MK_AUTONOMO else "pendente"))
         corpo += (f"<hr><h3>{quando[8:]}/{quando[5:7]} – {'Vídeo' if formato == 'video' else 'Imagem'}: {html.escape(i['titulo'])}</h3><p><b>Por quê:</b> {html.escape(i['por_que'])}</p>"
                   f"<p><b>Fala:</b> “{html.escape(i['fala'])}”</p>" + _botao("Ver e aprovar", _link(f"ideia/{token}")))
     if not gemini.disponivel():
@@ -180,11 +183,26 @@ def criar_opcoes_personagem():
             erro = str(ex)[:300]
             continue
         n += 1
+        if config.MK_AUTONOMO and not _cfg("personagem"):
+            _cfg("personagem", db.rows("SELECT caminho FROM mk_arquivos WHERE token=?", (token,))[0]["caminho"])
+            corpo += "<p><b>A equipe escolheu esta (opção 1) para começar. Se quiser outra, clique nela.</b></p>"
         corpo += f"<p><img src='{_link('arquivo/' + token)}' width='300'></p>" + _botao(f"Quero a opção {n}", _link(f"personagem/{token}"))
     if n:
         _email("Escolha o rosto do Seu Tonico", corpo)
     else:
         _email("Seu Tonico: não consegui criar as imagens", f"<p>O Google respondeu: {html.escape(erro or '')}</p>")
+
+
+def autonomo():
+    """Modo sozinho: aprova o que estava esperando o dono, libera o que está pronto e garante ideias para os próximos dias."""
+    if not config.MK_AUTONOMO:
+        return
+    db.execute("UPDATE mk_ideias SET status='aprovada' WHERE status='pendente'")
+    db.execute("UPDATE mk_ideias SET liberada_em=? WHERE status='pronta' AND liberada_em IS NULL AND postada_em IS NULL", (ads.hoje(),))
+    futuras = db.rows("SELECT count(*) n FROM mk_ideias WHERE status IN ('aprovada','produzindo','pronta') AND postada_em IS NULL", ())[0]["n"]
+    if futuras < 2 and _cfg("busca_auto") != ads.hoje():
+        _cfg("busca_auto", ads.hoje())
+        buscar_ideias()
 
 
 def produzir_pendentes():
@@ -208,12 +226,13 @@ def produzir_pendentes():
                 db.execute("UPDATE mk_ideias SET status='erro', erro=? WHERE id=?", (str(ex)[:300], r["id"]))
                 _email(f"Não consegui produzir: {i['titulo'][:80]}", f"<p>{html.escape(str(ex)[:300])}</p>" + _botao("Tentar de novo", _link(f"ideia/{r['token']}")))
                 continue
-            db.execute("UPDATE mk_ideias SET status='pronta' WHERE id=?", (r["id"],))
+            db.execute("UPDATE mk_ideias SET status='pronta', liberada_em=? WHERE id=?",
+                       (ads.hoje() if config.MK_AUTONOMO else None, r["id"]))
             log.info("produzido: ideia %s (%s, vídeo: %s)", r["id"], img[:4], bool(vid))
             prontos.append((r["token"], i["titulo"], r["publicar_em"]))
             if not r["publicar_em"] and not postagem.ligado():
                 entregar_post(r["id"], "Pronto")
-        if prontos and postagem.ligado():
+        if prontos and postagem.ligado() and not config.MK_AUTONOMO:
             _email(f"Seu Tonico: {len(prontos)} post(s) pronto(s) para você liberar",
                    "<p>Veja a arte e a legenda. Só vai para o Facebook e o Instagram o que você liberar.</p>"
                    + "".join(f"<h3>{html.escape(t)}</h3>" + _botao("Ver e liberar", _link(f"ideia/{k}")) for k, t, _ in prontos))

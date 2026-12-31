@@ -76,6 +76,8 @@ SMTP_PASS = os.getenv("SMTP_PASS", "")
 
 # --- Marketing (tendências + criação com o Seu Tonico) ---
 MK_ATIVO = os.getenv("MK_ATIVO", "sim").strip().lower() in ("sim", "true", "1")
+# dono em 31/12/2026: "tudo sozinho" (escolhem o personagem, aprovam as ideias e publicam 1 post por dia, só avisando por e-mail)
+MK_AUTONOMO = os.getenv("MK_AUTONOMO", "sim").strip().lower() in ("sim", "true", "1")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()       # sem ela, só o agente de tendências funciona
 GEMINI_MODELO_IMAGEM = os.getenv("GEMINI_MODELO_IMAGEM", "gemini-nano-banana-2.1")
 GEMINI_MODELO_VIDEO = os.getenv("GEMINI_MODELO_VIDEO", "gemini-omni-1.2-flash")
@@ -87,7 +89,7 @@ URL_PUBLICA = os.getenv("URL_PUBLICA") or "https://" + os.getenv("RAILWAY_PUBLIC
 META_TOKEN = os.getenv("META_TOKEN", "").strip()               # chave do usuário agente-marketing, guardada só no Railway
 META_PAGINA_ID = os.getenv("META_PAGINA_ID", "102733896078764")
 META_INSTAGRAM_ID = os.getenv("META_INSTAGRAM_ID", "17841474545043552")
-META_POSTAGEM = os.getenv("META_POSTAGEM", "nao").strip().lower() in ("sim", "true", "1")    # começa desligada
+META_POSTAGEM = os.getenv("META_POSTAGEM", "sim").strip().lower() in ("sim", "true", "1")    # começa desligada
 
 # --- Gerente (confere e cobra os outros agentes) ---
 URL_FINANCEIRO = os.getenv("URL_FINANCEIRO", "https://web-production-f718f9c9.up.railway.app")
