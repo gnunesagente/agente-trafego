@@ -65,6 +65,15 @@ SMTP_PORT = int(_f("SMTP_PORT", 587))
 SMTP_USER = os.getenv("SMTP_USER", "")
 SMTP_PASS = os.getenv("SMTP_PASS", "")
 
+# --- Marketing (tendências + criação com o Seu Tonico) ---
+MK_ATIVO = os.getenv("MK_ATIVO", "sim").strip().lower() in ("sim", "true", "1")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()       # sem ela, só o agente de tendências funciona
+GEMINI_MODELO_IMAGEM = os.getenv("GEMINI_MODELO_IMAGEM", "gemini-nano-banana-2.1")
+GEMINI_MODELO_VIDEO = os.getenv("GEMINI_MODELO_VIDEO", "gemini-omni-1.2-flash")
+MK_TETO_USD_MES = _f("MK_TETO_USD_MES", 10.0)
+MK_PASTA = os.getenv("MK_PASTA", "/data/marketing")
+URL_PUBLICA = os.getenv("URL_PUBLICA") or "https://" + os.getenv("RAILWAY_PUBLIC_DOMAIN", "agente-trafego-production.up.railway.app")
+
 # --- Geral ---
 DB_PATH = os.getenv("DB_PATH", "/data/trafego.db")
 TZ = os.getenv("TZ_AGENDA", "America/Sao_Paulo")

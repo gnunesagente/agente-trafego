@@ -7,7 +7,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
 
-from . import ads, agent, config, db, email_envio, whatsapp_in
+from . import ads, agent, config, db, email_envio, marketing, marketing_web, whatsapp_in
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("main")
@@ -31,6 +31,22 @@ async def rodar_relatorio():
                                     "O relatório não ficou pronto hoje. Veja o registro no Railway.")
 
 
+async def rodar_marketing():
+    try:
+        n = await asyncio.to_thread(marketing.buscar_ideias)
+        log.info("marketing: %s ideias enviadas", n)
+    except Exception:
+        log.exception("falha no agente de tendências")
+        await asyncio.to_thread(email_envio.enviar, "Seu Tonico: as ideias desta semana falharam", "Veja o registro no Railway.")
+
+
+async def produzir_marketing():
+    try:
+        await asyncio.to_thread(marketing.produzir_pendentes)
+    except Exception:
+        log.exception("falha no agente de criação")
+
+
 async def conferir_ads():
     if not ads.disponivel():
         log.info("Google Ads ainda não configurado")
@@ -43,7 +59,13 @@ async def conferir_ads():
 async def lifespan(app: FastAPI):
     db.init()
     agenda.add_job(rodar_relatorio, "cron", hour=config.HORA_RELATORIO, minute=config.MINUTO_RELATORIO, id="relatorio")
+    marketing.init()
+    if config.MK_ATIVO:
+        agenda.add_job(rodar_marketing, "cron", day_of_week="mon", hour=8, minute=10, id="tendencias")
+        agenda.add_job(produzir_marketing, "interval", minutes=30, id="criacao")
     agenda.start()
+    log.info("Marketing: %s | criação de imagem/vídeo: %s", "ligado" if config.MK_ATIVO else "desligado",
+             "pronta" if config.GEMINI_API_KEY else "aguardando a chave do Google AI")
     log.info("Agente de Tráfego iniciado. Números: %s | contas Ads: %s", config.NUMEROS, list(config.CONTAS_ADS))
     tarefa = asyncio.create_task(conferir_ads())
     yield
@@ -52,6 +74,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Agente de Tráfego", lifespan=lifespan)
+app.include_router(marketing_web.rota)
 
 
 @app.get("/")
