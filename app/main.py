@@ -7,7 +7,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
 
-from . import ads, agent, conexao_wa, config, db, email_envio, gerente, marketing, marketing_web, postagem, whatsapp_in
+from . import ads, agent, conexao_wa, config, db, email_envio, equipe, gerente, marketing, marketing_web, postagem, whatsapp_in
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)      # não registrar endereços completos das chamadas
@@ -22,8 +22,7 @@ async def rodar_relatorio():
     async with _rodando:
         try:
             texto = await asyncio.to_thread(agent.rodar_dia, marketing.resumo())
-            assunto = (texto.splitlines()[0] if texto else "Gestor de tráfego")[:120]
-            ok = await asyncio.to_thread(email_envio.enviar, assunto, texto or "(sem relatório)")
+            ok = await asyncio.to_thread(equipe.relatorio_na_conversa, texto or "(sem relatório)")
             db.execute("UPDATE relatorios SET enviado=? WHERE id=(SELECT max(id) FROM relatorios)", (1 if ok else 0,))
             log.info("relatório do dia pronto (e-mail %s)", "enviado" if ok else "NÃO enviado")
         except Exception:
@@ -71,11 +70,18 @@ async def post_do_dia():
         log.exception("falha no post do dia")
 
 
-async def gerente_cobranca():
-    try:
-        await asyncio.to_thread(gerente.cobranca)
-    except Exception:
-        log.exception("falha na cobrança do gerente")
+_rodada_trava = asyncio.Lock()
+
+
+async def gerente_rodada():
+    """De hora em hora (6h às 21h): o gerente com IA confere, cobra a equipe e manda a conversa por e-mail."""
+    if _rodada_trava.locked() or _rodando.locked():
+        return
+    async with _rodada_trava:
+        try:
+            await asyncio.to_thread(equipe.rodada)
+        except Exception:
+            log.exception("falha na rodada do gerente")
 
 
 async def conferir_meta():
@@ -101,9 +107,10 @@ async def lifespan(app: FastAPI):
     agenda.add_job(rodar_relatorio, "cron", hour=config.HORA_RELATORIO, minute=config.MINUTO_RELATORIO, id="relatorio")
     marketing.init()
     gerente.init()
+    equipe.init()
     agenda.add_job(gerente_estudo, "cron", hour=6, minute=30, id="gerente_estudo")
     agenda.add_job(gerente_ronda, "cron", minute="5,35", id="gerente_ronda")
-    agenda.add_job(gerente_cobranca, "cron", hour="8,17", minute=45, id="gerente_cobranca")
+    agenda.add_job(gerente_rodada, "cron", hour="6-21", minute=15, id="gerente_rodada")
     if config.MK_ATIVO:
         agenda.add_job(rodar_marketing, "cron", day_of_week="mon", hour=8, minute=10, id="tendencias")
         agenda.add_job(produzir_marketing, "interval", minutes=30, id="criacao")
@@ -147,6 +154,15 @@ async def receber(request: Request):
     if novas:
         log.info("%s mensagens novas guardadas", novas)
     return {"ok": True}
+
+
+@app.post("/gerente-agora")
+async def gerente_agora(request: Request):
+    """Dispara uma rodada do gerente na hora (mesma senha do webhook)."""
+    if request.query_params.get("senha") != config.WA_VERIFY_TOKEN or not config.WA_VERIFY_TOKEN:
+        raise HTTPException(403, "senha inválida")
+    asyncio.create_task(gerente_rodada())
+    return {"ok": True, "status": "gerente rodando; a conversa chega por e-mail se houver novidade"}
 
 
 @app.post("/rodar-agora")

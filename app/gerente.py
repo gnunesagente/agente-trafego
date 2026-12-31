@@ -171,8 +171,7 @@ def ronda(refazer_relatorio=None, t=None):
         log.info("gerente: refazendo o relatório de hoje")
         refazer_relatorio()
     novos = [p[1] for p in conferir(t)["problemas"] if _primeira_vez("prob_" + p[0], dia)]
-    if novos:
-        email_envio.enviar("Gerente: precisa de atenção", "Encontrei problema nos agentes:\n\n- " + "\n- ".join(novos))
+    # os avisos não vão mais em e-mail solto: o gerente com IA (equipe.rodada) trata e conta na conversa
     log.info("gerente: ronda feita, %s problema(s) novo(s)", len(novos))
 
 

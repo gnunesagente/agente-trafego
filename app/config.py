@@ -60,6 +60,7 @@ MAX_ACOES_POR_DIA = int(_f("MAX_ACOES_POR_DIA", 15))
 
 # --- E-mail do relatório ---
 EMAIL_PARA = os.getenv("EMAIL_PARA", "areiaepedrametro@hotmail.com")
+EMAIL_COPIA = os.getenv("EMAIL_COPIA", "gnunesareiaepedra@gmail.com")   # G NUNES (Anderson acompanha)
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 EMAIL_DE = os.getenv("EMAIL_DE", "Gestor de Tráfego <onboarding@resend.dev>")
 SMTP_HOST = os.getenv("SMTP_HOST", "")

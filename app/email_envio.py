@@ -49,19 +49,37 @@ def texto_para_html(texto: str) -> str:
             + "".join(partes) + "</div>")
 
 
-def enviar(assunto: str, texto: str, html_pronto: str | None = None) -> bool:
+def _destinos() -> list:
+    lista = [e.strip() for e in (config.EMAIL_PARA + "," + config.EMAIL_COPIA).split(",") if "@" in e]
+    return list(dict.fromkeys(lista))
+
+
+def enviar(assunto: str, texto: str, html_pronto: str | None = None, cabecalhos: dict | None = None) -> bool:
+    """Manda para cada destinatário separado (se um falhar, os outros recebem). True se pelo menos um recebeu."""
     corpo_html = html_pronto or texto_para_html(texto)
-    if config.RESEND_API_KEY:
-        r = httpx.post("https://api.resend.com/emails", timeout=30, headers={"Authorization": f"Bearer {config.RESEND_API_KEY}"},
-                       json={"from": config.EMAIL_DE, "to": [config.EMAIL_PARA], "subject": assunto, "text": texto, "html": corpo_html})
-        if r.status_code < 300:
-            return True
-        log.error("Resend falhou: %s %s", r.status_code, r.text[:300])
-    if config.SMTP_HOST and config.SMTP_USER:
-        msg = MIMEText(corpo_html, "html", "utf-8")
-        msg["Subject"], msg["From"], msg["To"] = assunto, config.SMTP_USER, config.EMAIL_PARA
-        with smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT, timeout=30) as s:
-            s.starttls(); s.login(config.SMTP_USER, config.SMTP_PASS); s.send_message(msg)
-        return True
-    log.warning("nenhum envio de e-mail configurado; relatório ficou só no banco")
-    return False
+    algum = False
+    for para in _destinos():
+        if config.RESEND_API_KEY:
+            dados = {"from": config.EMAIL_DE, "to": [para], "subject": assunto, "text": texto, "html": corpo_html}
+            if cabecalhos:
+                dados["headers"] = cabecalhos
+            r = httpx.post("https://api.resend.com/emails", timeout=30, headers={"Authorization": f"Bearer {config.RESEND_API_KEY}"}, json=dados)
+            if r.status_code < 300:
+                algum = True
+                continue
+            log.error("Resend falhou para %s: %s %s", para, r.status_code, r.text[:300])
+        if config.SMTP_HOST and config.SMTP_USER:
+            try:
+                msg = MIMEText(corpo_html, "html", "utf-8")
+                msg["Subject"], msg["From"], msg["To"] = assunto, config.SMTP_USER, para
+                for k, v in (cabecalhos or {}).items():
+                    msg[k] = v
+                with smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT, timeout=30) as s:
+                    s.starttls(); s.login(config.SMTP_USER, config.SMTP_PASS); s.send_message(msg)
+                algum = True
+                continue
+            except Exception:
+                log.exception("SMTP falhou para %s", para)
+    if not algum:
+        log.warning("nenhum e-mail saiu; relatório ficou só no banco")
+    return algum
