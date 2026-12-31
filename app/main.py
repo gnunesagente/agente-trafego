@@ -27,6 +27,8 @@ async def rodar_relatorio():
             log.info("relatório do dia pronto (e-mail %s)", "enviado" if ok else "NÃO enviado")
         except Exception:
             log.exception("falha no relatório do dia")
+            await asyncio.to_thread(email_envio.enviar, "Gestor de tráfego: o relatório de hoje falhou",
+                                    "O relatório não ficou pronto hoje. Veja o registro no Railway.")
 
 
 async def conferir_ads():

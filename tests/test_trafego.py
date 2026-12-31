@@ -80,4 +80,9 @@ agent._cli = types.SimpleNamespace(messages=types.SimpleNamespace(create=create)
 agent._modelo = "fake"
 txt = agent.rodar_dia()
 assert txt.startswith("Gestor de tráfego") and db.rows("SELECT * FROM aprendizados")
+agent._cli = types.SimpleNamespace(messages=types.SimpleNamespace(create=lambda **k: R([], "max_tokens")))
+try:
+    agent.rodar_dia(); raise SystemExit("deveria falhar com relatório vazio")
+except RuntimeError as ex:
+    assert "vazio" in str(ex)
 print("OK trafego")

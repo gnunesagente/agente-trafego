@@ -12,6 +12,7 @@ from . import ads, config, db, meta_ads
 log = logging.getLogger("agent")
 PROMPT = (Path(__file__).parent / "prompt.md").read_text(encoding="utf-8")
 EMPRESAS = ["RENAN", "GNUNES"]
+MAX_TOKENS = 16000   # inclui o raciocínio do modelo; com 4000 o relatório podia sair vazio
 _cli, _modelo = None, None
 
 
@@ -151,9 +152,9 @@ def rodar_dia() -> str:
     msgs = [{"role": "user", "content": contexto}]
     texto_final = ""
     for _ in range(30):
-        resp = client().messages.create(model=modelo(), max_tokens=4000, system=PROMPT, tools=TOOLS + [WEB_SEARCH], messages=msgs)
+        resp = client().messages.create(model=modelo(), max_tokens=MAX_TOKENS, system=PROMPT, tools=TOOLS + [WEB_SEARCH], messages=msgs)
         msgs.append({"role": "assistant", "content": [b.model_dump() for b in resp.content]})
-        texto_final = "\n".join(b.text for b in resp.content if b.type == "text").strip() or texto_final
+        texto_final = "".join(b.text for b in resp.content if b.type == "text").strip() or texto_final
         if resp.stop_reason == "pause_turn":      # pesquisa na internet longa: continua
             continue
         if resp.stop_reason != "tool_use":
@@ -165,5 +166,7 @@ def rodar_dia() -> str:
                 log.info("tool %s %s -> %s", b.name, json.dumps(b.input, ensure_ascii=False)[:200], json.dumps(r, ensure_ascii=False, default=str)[:300])
                 resultados.append({"type": "tool_result", "tool_use_id": b.id, "content": json.dumps(r, ensure_ascii=False, default=str)[:30000]})
         msgs.append({"role": "user", "content": resultados})
+    if not texto_final:
+        raise RuntimeError(f"o relatório saiu vazio (motivo: {resp.stop_reason})")
     db.execute("INSERT INTO relatorios (data, texto) VALUES (?,?)", (hoje, texto_final))
     return texto_final
