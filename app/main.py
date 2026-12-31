@@ -7,7 +7,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
 
-from . import ads, agent, config, db, email_envio, marketing, marketing_web, whatsapp_in
+from . import ads, agent, config, db, email_envio, gerente, marketing, marketing_web, whatsapp_in
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 log = logging.getLogger("main")
@@ -47,6 +47,22 @@ async def produzir_marketing():
         log.exception("falha no agente de criação")
 
 
+async def gerente_ronda():
+    laco = asyncio.get_running_loop()
+    refazer = lambda: asyncio.run_coroutine_threadsafe(rodar_relatorio(), laco).result(timeout=1200)
+    try:
+        await asyncio.to_thread(gerente.ronda, refazer)
+    except Exception:
+        log.exception("falha na ronda do gerente")
+
+
+async def gerente_cobranca():
+    try:
+        await asyncio.to_thread(gerente.cobranca)
+    except Exception:
+        log.exception("falha na cobrança do gerente")
+
+
 async def conferir_ads():
     if not ads.disponivel():
         log.info("Google Ads ainda não configurado")
@@ -60,6 +76,9 @@ async def lifespan(app: FastAPI):
     db.init()
     agenda.add_job(rodar_relatorio, "cron", hour=config.HORA_RELATORIO, minute=config.MINUTO_RELATORIO, id="relatorio")
     marketing.init()
+    gerente.init()
+    agenda.add_job(gerente_ronda, "cron", minute="5,35", id="gerente_ronda")
+    agenda.add_job(gerente_cobranca, "cron", hour="8,17", minute=45, id="gerente_cobranca")
     if config.MK_ATIVO:
         agenda.add_job(rodar_marketing, "cron", day_of_week="mon", hour=8, minute=10, id="tendencias")
         agenda.add_job(produzir_marketing, "interval", minutes=30, id="criacao")
@@ -80,7 +99,7 @@ app.include_router(marketing_web.rota)
 @app.get("/")
 async def raiz():
     n = db.rows("SELECT count(*) n FROM mensagens")[0]["n"]
-    return {"ok": True, "mensagens_lidas": n}
+    return {"ok": True, "mensagens_lidas": n, "gerente": "ligado"}
 
 
 @app.get("/webhook")

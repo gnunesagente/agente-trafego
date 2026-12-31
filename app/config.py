@@ -74,6 +74,11 @@ MK_TETO_USD_MES = _f("MK_TETO_USD_MES", 10.0)
 MK_PASTA = os.getenv("MK_PASTA", "/data/marketing")
 URL_PUBLICA = os.getenv("URL_PUBLICA") or "https://" + os.getenv("RAILWAY_PUBLIC_DOMAIN", "agente-trafego-production.up.railway.app")
 
+# --- Gerente (confere e cobra os outros agentes) ---
+URL_FINANCEIRO = os.getenv("URL_FINANCEIRO", "https://web-production-f718f9c9.up.railway.app")
+# lembretes: AAAA-MM-DD|texto, separados por ;
+LEMBRETES = [x for x in os.getenv("LEMBRETES", "2027-01-18|Assinar um plano no Railway: o período de teste acaba no fim de janeiro e os agentes podem parar.").split(";") if "|" in x]
+
 # --- Geral ---
 DB_PATH = os.getenv("DB_PATH", "/data/trafego.db")
 TZ = os.getenv("TZ_AGENDA", "America/Sao_Paulo")
