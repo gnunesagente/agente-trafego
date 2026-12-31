@@ -7,7 +7,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
 
-from . import ads, agent, config, db, email_envio, gerente, marketing, marketing_web, postagem, whatsapp_in
+from . import ads, agent, conexao_wa, config, db, email_envio, gerente, marketing, marketing_web, postagem, whatsapp_in
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)      # não registrar endereços completos das chamadas
@@ -97,6 +97,7 @@ async def conferir_ads():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init()
+    conexao_wa.init()
     agenda.add_job(rodar_relatorio, "cron", hour=config.HORA_RELATORIO, minute=config.MINUTO_RELATORIO, id="relatorio")
     marketing.init()
     gerente.init()
@@ -120,6 +121,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Agente de Tráfego", lifespan=lifespan)
 app.include_router(marketing_web.rota)
+app.include_router(conexao_wa.rota)
 
 
 @app.get("/")

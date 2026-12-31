@@ -16,6 +16,8 @@ WA_VERIFY_TOKEN = os.getenv("WA_VERIFY_TOKEN", "")
 WA_APP_SECRET = os.getenv("WA_APP_SECRET", "")
 WA_TOKEN = os.getenv("WA_TOKEN", "")                    # para baixar áudio/foto (opcional)
 WA_API_VERSION = os.getenv("WA_API_VERSION", "v21.0")
+META_APP_ID = os.getenv("META_APP_ID", "1169571992521009")     # app MN Marketing (Meta)
+WA_CONFIG_ID = os.getenv("WA_CONFIG_ID", "1500042818137927")               # configuração do cadastro incorporado (coexistência)
 # phone_number_id de cada empresa → nome. Ex.: 123456:RENAN,789012:GNUNES
 NUMEROS = {}
 for item in os.getenv("WA_NUMEROS", "").split(","):
