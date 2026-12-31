@@ -63,6 +63,12 @@ EMAIL_PARA = os.getenv("EMAIL_PARA", "areiaepedrametro@hotmail.com")
 EMAIL_COPIA = os.getenv("EMAIL_COPIA", "gnunesareiaepedra@gmail.com")   # G NUNES (Anderson acompanha)
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 EMAIL_DE = os.getenv("EMAIL_DE", "Gestor de Tráfego <onboarding@resend.dev>")
+# Respostas por e-mail: as respostas vão para esta caixa (Gmail da G NUNES) e o agente lê por IMAP
+IMAP_HOST = os.getenv("IMAP_HOST", "imap.gmail.com")
+IMAP_USER = os.getenv("IMAP_USER", "gnunesareiaepedra@gmail.com")
+IMAP_SENHA = os.getenv("IMAP_SENHA", "").replace(" ", "")        # senha de app do Google (16 letras)
+EMAIL_RESPONDER_PARA = os.getenv("EMAIL_RESPONDER_PARA", IMAP_USER if IMAP_SENHA else "")
+DONO_EMAILS = [e.strip().lower() for e in os.getenv("DONO_EMAILS", "areiaepedrametro@hotmail.com,gnunesareiaepedra@gmail.com,renan_marchesini@hotmail.com").split(",") if "@" in e]
 SMTP_HOST = os.getenv("SMTP_HOST", "")
 SMTP_PORT = int(_f("SMTP_PORT", 587))
 SMTP_USER = os.getenv("SMTP_USER", "")

@@ -63,6 +63,8 @@ def enviar(assunto: str, texto: str, html_pronto: str | None = None, cabecalhos:
             dados = {"from": config.EMAIL_DE, "to": [para], "subject": assunto, "text": texto, "html": corpo_html}
             if cabecalhos:
                 dados["headers"] = cabecalhos
+            if config.EMAIL_RESPONDER_PARA:
+                dados["reply_to"] = config.EMAIL_RESPONDER_PARA
             r = httpx.post("https://api.resend.com/emails", timeout=30, headers={"Authorization": f"Bearer {config.RESEND_API_KEY}"}, json=dados)
             if r.status_code < 300:
                 algum = True
@@ -74,6 +76,8 @@ def enviar(assunto: str, texto: str, html_pronto: str | None = None, cabecalhos:
                 msg["Subject"], msg["From"], msg["To"] = assunto, config.SMTP_USER, para
                 for k, v in (cabecalhos or {}).items():
                     msg[k] = v
+                if config.EMAIL_RESPONDER_PARA:
+                    msg["Reply-To"] = config.EMAIL_RESPONDER_PARA
                 with smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT, timeout=30) as s:
                     s.starttls(); s.login(config.SMTP_USER, config.SMTP_PASS); s.send_message(msg)
                 algum = True

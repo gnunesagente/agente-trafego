@@ -239,3 +239,20 @@ def alterar_verba(empresa: str, campanha_id: int, nova_verba: float) -> dict:
     res = {"ok": True, "campanha": camp["nome"], "de": atual, "para": nova, "total_conta": novo_total, "teto": teto}
     db.registrar_acao(hoje(), empresa, "google_ads", "alterar_verba", {"campanha_id": campanha_id, "nova": nova}, res)
     return res
+
+
+def mudar_status_campanha(empresa: str, campanha_id: int, ativar: bool, motivo: str = "") -> dict:
+    """Pausa ou reativa uma campanha inteira. Só por ordem do dono (o gerente confere isso).
+    Não gasta o limite de ações do dia, mas respeita o modo só leitura."""
+    if config.GADS_SOMENTE_LEITURA:
+        raise PermissionError("modo só leitura: nada foi alterado")
+    c = cliente()
+    op = c.get_type("CampaignOperation")
+    op.update.resource_name = c.get_service("CampaignService").campaign_path(_conta(empresa), int(campanha_id))
+    op.update.status = c.enums.CampaignStatusEnum.ENABLED if ativar else c.enums.CampaignStatusEnum.PAUSED
+    op.update_mask.paths.append("status")
+    c.get_service("CampaignService").mutate_campaigns(customer_id=_conta(empresa), operations=[op])
+    res = {"ok": True, "campanha_id": int(campanha_id), "status": "ATIVA" if ativar else "PAUSADA"}
+    db.registrar_acao(hoje(), empresa, "google_ads", "ativar_campanha" if ativar else "pausar_campanha",
+                      {"campanha_id": int(campanha_id), "motivo": motivo}, res)
+    return res

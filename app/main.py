@@ -7,7 +7,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
 
-from . import ads, agent, conexao_wa, config, db, email_envio, equipe, gerente, marketing, marketing_web, postagem, whatsapp_in
+from . import caixa_email, ads, agent, conexao_wa, config, db, email_envio, equipe, gerente, marketing, marketing_web, postagem, whatsapp_in
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)      # não registrar endereços completos das chamadas
@@ -111,6 +111,9 @@ async def lifespan(app: FastAPI):
     agenda.add_job(gerente_estudo, "cron", hour=6, minute=30, id="gerente_estudo")
     agenda.add_job(gerente_ronda, "cron", minute="5,35", id="gerente_ronda")
     agenda.add_job(gerente_rodada, "cron", hour="6-21", minute=15, id="gerente_rodada")
+    if caixa_email.ligado():
+        agenda.add_job(ler_emails_do_dono, "interval", minutes=2, id="emails_dono")
+    log.info("Respostas por e-mail: %s", "ligadas (%s)" % config.IMAP_USER if caixa_email.ligado() else "desligadas (falta IMAP_SENHA)")
     if config.MK_ATIVO:
         agenda.add_job(rodar_marketing, "cron", day_of_week="mon", hour=8, minute=10, id="tendencias")
         agenda.add_job(produzir_marketing, "interval", minutes=30, id="criacao")
@@ -154,6 +157,55 @@ async def receber(request: Request):
     if novas:
         log.info("%s mensagens novas guardadas", novas)
     return {"ok": True}
+
+
+async def ler_emails_do_dono():
+    try:
+        novas = await asyncio.to_thread(caixa_email.buscar)
+    except Exception:
+        log.exception("erro ao ler e-mails do dono")
+        return
+    for de, assunto, texto in novas:
+        log.info("resposta do dono por e-mail (%s)", de)
+        await asyncio.to_thread(equipe.responder_dono, texto, f"e-mail de {de}")
+
+
+def _senha_ok(senha) -> bool:
+    return bool(config.WA_VERIFY_TOKEN) and senha == config.WA_VERIFY_TOKEN
+
+
+PAGINA_FALAR = """<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Falar com o gerente</title></head><body style="font-family:Arial;max-width:720px;margin:20px auto;padding:0 12px;color:#222">
+<h2>Falar com o gerente dos agentes</h2>{aviso}
+<form method="post"><input type="hidden" name="senha" value="{senha}">
+<textarea name="texto" rows="5" style="width:100%;font-size:16px;padding:8px" placeholder="Ex.: pausa todas as campanhas até dia 04/01"></textarea>
+<button style="margin-top:8px;font-size:16px;padding:10px 18px;background:#1f6feb;color:#fff;border:0;border-radius:6px">Enviar</button></form>
+<p style="color:#57606a;font-size:13px">O gerente responde em 1 ou 2 minutos, aqui e por e-mail.</p>
+<h3>Conversa (últimas 30 h)</h3><div style="font-size:14px;white-space:pre-wrap;background:#f6f8fa;padding:10px;border-radius:6px">{conversa}</div>
+</body></html>"""
+
+
+@app.get("/falar", response_class=HTMLResponse)
+async def falar_pagina(request: Request):
+    senha = request.query_params.get("senha", "")
+    if not _senha_ok(senha):
+        raise HTTPException(403, "senha inválida")
+    import html as _h
+    return PAGINA_FALAR.format(aviso="", senha=_h.escape(senha), conversa=_h.escape(equipe.historico(30, 40)))
+
+
+@app.post("/falar", response_class=HTMLResponse)
+async def falar_enviar(request: Request):
+    import html as _h
+    from urllib.parse import parse_qs
+    dados = {k: v[0] for k, v in parse_qs((await request.body()).decode("utf-8", "replace")).items()}
+    senha, texto = dados.get("senha", ""), (dados.get("texto") or "").strip()
+    if not _senha_ok(senha):
+        raise HTTPException(403, "senha inválida")
+    if texto:
+        asyncio.create_task(asyncio.to_thread(equipe.responder_dono, texto[:3000], "site"))
+    aviso = "<p style='background:#e3f1e3;padding:8px;border-radius:6px'>Recebido. O gerente está respondendo; atualize a página em 1 ou 2 minutos.</p>"
+    return PAGINA_FALAR.format(aviso=aviso if texto else "", senha=_h.escape(senha), conversa=_h.escape(equipe.historico(30, 40)))
 
 
 @app.post("/gerente-agora")
