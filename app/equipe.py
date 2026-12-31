@@ -12,7 +12,7 @@ import re
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from . import ads, agent, config, db, email_envio, gerente, marketing
+from . import ads, agent, config, db, email_envio, espiao, gerente, marketing, vendedor
 
 log = logging.getLogger("equipe")
 
@@ -23,9 +23,9 @@ CREATE TABLE IF NOT EXISTS conversa (
 );
 CREATE INDEX IF NOT EXISTS ix_conversa_rodada ON conversa(rodada);
 """
-NOMES = {"gerente": "Gerente", "trafego": "Gestor de Tráfego", "marketing": "Marketing (Seu Tonico)",
+NOMES = {"gerente": "Gerente", "trafego": "Gestor de Tráfego", "marketing": "Marketing (Seu Tonico)", "espiao": "Espião", "vendedor": "Vendedor",
          "financeiro": "Financeiro", "dono": "Renan", "todos": "todos"}
-CORES = {"gerente": "#1f6feb", "trafego": "#1a7f37", "marketing": "#bf3989", "financeiro": "#9a6700"}
+CORES = {"gerente": "#1f6feb", "trafego": "#1a7f37", "marketing": "#bf3989", "financeiro": "#9a6700", "espiao": "#6e40c9", "vendedor": "#cf222e"}
 ASSUNTO = "Conversa dos agentes – Grupo MN"
 RAIZ = "<conversa-agentes@grupomn.local>"
 MAX_PEDIDOS_DONO_DIA = 3
@@ -190,6 +190,11 @@ Sua equipe:
   palavra, mudar verba até 20%/dia sem passar do teto). Lê as conversas dos WhatsApps quando estiverem ligados.
 - marketing (Seu Tonico): ideias da semana, imagens e vídeos para posts e Facebook/Instagram.
 - financeiro: agente de WhatsApp em outro servidor; você só sabe se está no ar.
+- espiao (Espião): pesquisa na internet a concorrência (passa ideias ao marketing) e acha clientes (construtoras, obras,
+  empreiteiros, principalmente perto do pátio no Limão). Roda sozinho várias vezes por dia; use `espiao_rodar` para mandar
+  ele procurar agora com um foco (ex.: "obras na Freguesia do Ó").
+- vendedor (Vendedor): chama pelo WhatsApp os clientes que o espião achou e conversa sozinho. Cada cliente fica com UMA
+  empresa (Renan OU G NUNES); nunca mande orçamento das duas para o mesmo cliente. Preço só da tabela (`salvar_preco`).
 
 Como trabalhar em cada rodada:
 1. Leia a situação, a conversa recente e os números. Descubra o que está parado, o que está piorando e o que dá para melhorar.
@@ -234,6 +239,12 @@ TOOLS_GERENTE = [
      "input_schema": {"type": "object", "properties": {"texto": {"type": "string"}}, "required": ["texto"]}},
     {"name": "salvar_aprendizado", "description": "Guarda uma regra/aprendizado para a equipe usar nos próximos dias.",
      "input_schema": {"type": "object", "properties": {"tema": {"type": "string"}, "texto": {"type": "string"}}, "required": ["tema", "texto"]}},
+    {"name": "espiao_rodar", "description": "Manda o espião procurar clientes/concorrência agora, com um foco opcional.",
+     "input_schema": {"type": "object", "properties": {"foco": {"type": "string"}}}},
+    {"name": "salvar_preco", "description": "Guarda um preço na tabela do vendedor (só preço que o dono passou).",
+     "input_schema": {"type": "object", "properties": {"produto": {"type": "string"}, "empresa": {"type": "string", "enum": ["RENAN", "GNUNES", "AMBAS"]},
+                                                       "preco": {"type": "string", "description": "ex.: R$ 175 o m³ entregue"},
+                                                       "obs": {"type": "string"}}, "required": ["produto", "empresa", "preco"]}},
     {"name": "pausar_campanha", "description": "Pausa uma campanha inteira do Google Ads (quando for melhor para a empresa: sem atendimento, feriado, gasto sem resultado).",
      "input_schema": {"type": "object", "properties": {"empresa": {"type": "string", "enum": agent.EMPRESAS}, "campanha_id": {"type": "integer"},
                                                        "motivo": {"type": "string"}}, "required": ["empresa", "campanha_id", "motivo"]}},
@@ -267,6 +278,10 @@ def _exec_gerente(rodada):
             return {"ok": True}
         if nome == "salvar_aprendizado":
             return agent.executar("salvar_aprendizado", a)
+        if nome == "espiao_rodar":
+            return {"resultado": espiao.rodada_com_foco(a.get("foco") or "", rodada)}
+        if nome == "salvar_preco":
+            return vendedor.salvar_preco(a["produto"], a["empresa"], a["preco"], a.get("obs", ""))
         if nome in ("pausar_campanha", "ativar_campanha"):
             return ads.mudar_status_campanha(e, a["campanha_id"], nome == "ativar_campanha", a.get("motivo", ""))
         return {"erro": "ferramenta desconhecida"}
@@ -283,6 +298,7 @@ def _contexto(t, rid) -> str:
             + f"\nPedidos ao dono hoje: {_pedidos_hoje()} de {MAX_PEDIDOS_DONO_DIA}"
             + f"\n\n# Último relatório do tráfego ({rel[0]['data'] if rel else '-'})\n{(rel[0]['texto'] if rel else '(nenhum)')[:5000]}"
             + f"\n\n# Marketing\n{marketing.resumo()}"
+            + f"\n\n# Espião e vendedor\n{vendedor.situacao()}\nConcorrência recente:\n{espiao.resumo_concorrencia(10)}"
             + f"\n\n# Conversa da equipe (últimas 30 h)\n{historico()}")
 
 

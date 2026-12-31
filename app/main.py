@@ -7,7 +7,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse
 
-from . import caixa_email, ads, agent, conexao_wa, config, db, email_envio, equipe, gerente, marketing, marketing_web, postagem, whatsapp_in
+from . import caixa_email, espiao, vendedor, ads, agent, conexao_wa, config, db, email_envio, equipe, gerente, marketing, marketing_web, postagem, whatsapp_in
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)      # não registrar endereços completos das chamadas
@@ -112,6 +112,11 @@ async def lifespan(app: FastAPI):
     agenda.add_job(gerente_estudo, "cron", hour=6, minute=30, id="gerente_estudo")
     agenda.add_job(gerente_ronda, "cron", minute="5,35", id="gerente_ronda")
     agenda.add_job(gerente_rodada, "cron", hour="6-21", minute=15, id="gerente_rodada")
+    espiao.init()
+    vendedor.init()
+    agenda.add_job(espiao_rodada, "cron", day_of_week="mon-sat", hour="7,10,13,16,19", minute=40, id="espiao")
+    agenda.add_job(vendedor_responder, "interval", minutes=2, id="vendedor_respostas")
+    agenda.add_job(vendedor_contatos, "cron", day_of_week="mon-sat", hour="9,14", minute=0, id="vendedor_contatos")
     if caixa_email.ligado():
         agenda.add_job(ler_emails_do_dono, "interval", minutes=2, id="emails_dono")
     log.info("Respostas por e-mail: %s", "ligadas (%s)" % config.IMAP_USER if caixa_email.ligado() else "desligadas (falta IMAP_SENHA)")
@@ -158,6 +163,34 @@ async def receber(request: Request):
     if novas:
         log.info("%s mensagens novas guardadas", novas)
     return {"ok": True}
+
+
+_trava_espiao = asyncio.Lock()
+
+
+async def espiao_rodada():
+    if _trava_espiao.locked():
+        return
+    async with _trava_espiao:
+        try:
+            await asyncio.to_thread(espiao.rodada)
+        except Exception:
+            log.exception("falha no espião")
+
+
+async def vendedor_responder():
+    try:
+        await asyncio.to_thread(vendedor.responder_clientes)
+    except Exception:
+        log.exception("falha no vendedor (respostas)")
+
+
+async def vendedor_contatos():
+    try:
+        n = await asyncio.to_thread(vendedor.primeiros_contatos)
+        log.info("vendedor: %s contatos novos", n)
+    except Exception:
+        log.exception("falha no vendedor (contatos)")
 
 
 async def ler_emails_do_dono():
