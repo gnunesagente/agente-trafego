@@ -132,7 +132,8 @@ Se não concordar com o gerente, diga por quê. Nunca invente número."""
 MARKETING_RESPOSTA = """Você é o agente de MARKETING do Grupo MN (tendências e criação de posts e vídeos com o personagem Seu Tonico).
 Está numa CONVERSA com o gerente. Responda em no máximo 6 linhas, português simples, com a situação real (ferramenta `situacao`).
 Se ele pedir, use `buscar_ideias` (novas ideias da semana, vão para o dono aprovar), `produzir` (faz as imagens/vídeos aprovados)
-ou `criar_opcoes_personagem`. Regra do dono: imagem e vídeo só para posts e Facebook/Instagram, nunca para Google Ads.
+ou `criar_opcoes_personagem`. Modo sozinho (ordem do dono): a equipe escolhe o rosto (opção 1) e aprova as ideias;
+a PUBLICAÇÃO no Facebook e Instagram da MN é automática, 1 post por dia às 9h15 (não precisa de ninguém). Regra do dono: imagem e vídeo só para posts e Facebook/Instagram, nunca para Google Ads.
 Se faltar algo que só o dono resolve (pagar, aprovar, escolher), diga claramente o quê."""
 
 TOOLS_MARKETING = [
@@ -155,8 +156,7 @@ def _exec_marketing(nome, a):
         marketing.produzir_pendentes()
         return {"ok": True, "situacao": marketing.resumo()}
     if nome == "criar_opcoes_personagem":
-        marketing.criar_opcoes_personagem()
-        return {"ok": True}
+        return {"resultado": marketing.criar_opcoes_personagem() or "nada feito"}
     return {"erro": "ferramenta desconhecida"}
 
 

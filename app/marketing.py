@@ -171,8 +171,9 @@ def personagem() -> bytes | None:
 
 def criar_opcoes_personagem():
     """Uma vez só: faz 3 versões do Seu Tonico para o dono escolher."""
-    if not gemini.disponivel() or _cfg("personagem") or _cfg("opcoes_personagem"):
-        return
+    ja_tem = db.rows("SELECT count(*) n FROM mk_arquivos WHERE tipo='personagem'")[0]["n"]
+    if not gemini.disponivel() or _cfg("personagem") or (_cfg("opcoes_personagem") and ja_tem):
+        return "já existe" if (_cfg("personagem") or ja_tem) else "criação de imagem desligada (sem chave do Google)"
     _cfg("opcoes_personagem", ads.hoje())
     corpo, n, erro = "<h2>Escolha o Seu Tonico</h2><p>A versão escolhida será usada em todos os vídeos.</p>", 0, None
     for v in VARIACOES:
@@ -189,12 +190,14 @@ def criar_opcoes_personagem():
         corpo += f"<p><img src='{_link('arquivo/' + token)}' width='300'></p>" + _botao(f"Quero a opção {n}", _link(f"personagem/{token}"))
     if n:
         _email("Escolha o rosto do Seu Tonico", corpo)
+        return f"{n} opções criadas e enviadas por e-mail"
     else:
         _cfg("opcoes_personagem", "")          # tenta de novo sozinho quando o Google liberar
         if _cfg("aviso_personagem") != ads.hoje():
             _cfg("aviso_personagem", ads.hoje())
             _email("Seu Tonico: não consegui criar as imagens", f"<p>O Google respondeu: {html.escape(erro or '')}</p>"
                    "<p>Tento de novo sozinho a cada 30 minutos; assim que o Google liberar, as opções de rosto chegam aqui.</p>")
+        return f"falhou: {erro}"
 
 
 def autonomo():
