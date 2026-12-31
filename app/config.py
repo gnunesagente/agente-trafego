@@ -62,7 +62,7 @@ MAX_ACOES_POR_DIA = int(_f("MAX_ACOES_POR_DIA", 15))
 EMAIL_PARA = os.getenv("EMAIL_PARA", "areiaepedrametro@hotmail.com")
 EMAIL_COPIA = os.getenv("EMAIL_COPIA", "gnunesareiaepedra@gmail.com")   # G NUNES (Anderson acompanha)
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
-EMAIL_DE = os.getenv("EMAIL_DE", "Gestor de Tráfego <onboarding@resend.dev>")
+EMAIL_DE = os.getenv("EMAIL_DE", "Marketing Grupo MN <onboarding@resend.dev>")
 # Respostas por e-mail: as respostas vão para esta caixa (Gmail da G NUNES) e o agente lê por IMAP
 IMAP_HOST = os.getenv("IMAP_HOST", "imap.gmail.com")
 IMAP_USER = os.getenv("IMAP_USER", "gnunesareiaepedra@gmail.com")
