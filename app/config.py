@@ -63,6 +63,9 @@ EMAIL_PARA = os.getenv("EMAIL_PARA", "areiaepedrametro@hotmail.com")
 EMAIL_COPIA = os.getenv("EMAIL_COPIA", "gnunesareiaepedra@gmail.com")   # G NUNES (Anderson acompanha)
 RESEND_API_KEY = os.getenv("RESEND_API_KEY", "")
 EMAIL_DE = os.getenv("EMAIL_DE", "Marketing Grupo MN <onboarding@resend.dev>")
+# PAUSA da equipe (dono em 31/12/2026: a empresa só volta segunda 04/01). Só sai o 1º post do marketing durante a pausa.
+PAUSA_ATE = os.getenv("PAUSA_ATE", "2027-01-04 06:00")
+
 # VENDEDOR (WhatsApp): modelos aprovados pela Meta para o 1º contato, ex.: "RENAN:apresentacao_renan,GNUNES:apresentacao_gnunes"
 VENDEDOR_ATIVO = os.getenv("VENDEDOR_ATIVO", "sim").strip().lower() in ("sim", "true", "1")
 VENDEDOR_MODELO = {k.strip().upper(): v.strip() for k, v in (x.split(":", 1) for x in os.getenv("VENDEDOR_MODELO", "").split(",") if ":" in x)}

@@ -16,7 +16,15 @@ agenda = AsyncIOScheduler(timezone=config.TZ)
 _rodando = asyncio.Lock()
 
 
+def pausado() -> bool:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    return bool(config.PAUSA_ATE) and datetime.now(ZoneInfo(config.TZ)).strftime("%Y-%m-%d %H:%M") < config.PAUSA_ATE
+
+
 async def rodar_relatorio():
+    if pausado():
+        return
     if _rodando.locked():
         return
     async with _rodando:
@@ -32,6 +40,8 @@ async def rodar_relatorio():
 
 
 async def rodar_marketing():
+    if pausado():
+        return
     try:
         n = await asyncio.to_thread(marketing.buscar_ideias)
         log.info("marketing: %s ideias enviadas", n)
@@ -41,6 +51,8 @@ async def rodar_marketing():
 
 
 async def produzir_marketing():
+    if pausado():
+        return
     try:
         await asyncio.to_thread(marketing.autonomo)
         await asyncio.to_thread(marketing.produzir_pendentes)
@@ -49,6 +61,8 @@ async def produzir_marketing():
 
 
 async def gerente_ronda():
+    if pausado():
+        return
     laco = asyncio.get_running_loop()
     refazer = lambda: asyncio.run_coroutine_threadsafe(rodar_relatorio(), laco).result(timeout=1200)
     try:
@@ -58,6 +72,8 @@ async def gerente_ronda():
 
 
 async def gerente_estudo():
+    if pausado():
+        return
     try:
         await asyncio.to_thread(gerente.estudar)
     except Exception:
@@ -65,6 +81,8 @@ async def gerente_estudo():
 
 
 async def post_do_dia():
+    if pausado() and db.rows("SELECT 1 FROM mk_ideias WHERE postada_em IS NOT NULL LIMIT 1"):
+        return          # na pausa só sai o 1º post, para testar
     try:
         await asyncio.to_thread(marketing.post_do_dia)
     except Exception:
@@ -75,6 +93,8 @@ _rodada_trava = asyncio.Lock()
 
 
 async def gerente_rodada():
+    if pausado():
+        return
     """De hora em hora (6h às 21h): o gerente com IA confere, cobra a equipe e manda a conversa por e-mail."""
     if _rodada_trava.locked() or _rodando.locked():
         return
@@ -172,6 +192,8 @@ _trava_espiao = asyncio.Lock()
 
 
 async def espiao_rodada():
+    if pausado():
+        return
     if _trava_espiao.locked():
         return
     async with _trava_espiao:
@@ -182,6 +204,8 @@ async def espiao_rodada():
 
 
 async def vendedor_responder():
+    if pausado():
+        return
     try:
         await asyncio.to_thread(vendedor.responder_clientes)
     except Exception:
@@ -196,6 +220,8 @@ async def vendedor_estudo():
 
 
 async def vendedor_contatos():
+    if pausado():
+        return
     try:
         n = await asyncio.to_thread(vendedor.primeiros_contatos)
         log.info("vendedor: %s contatos novos", n)
