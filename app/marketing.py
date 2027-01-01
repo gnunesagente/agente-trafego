@@ -24,15 +24,16 @@ CREATE TABLE IF NOT EXISTS mk_config (chave TEXT PRIMARY KEY, valor TEXT);
 """
 
 PERSONAGEM = ("Original 3D animated cartoon character, friendly Brazilian construction foreman about 55 years old named Seu Tonico, "
-              "grey moustache, warm easy smile, plain yellow hard hat, checkered shirt, navy blue work vest with the text 'GRUPO MN' on the chest, "
+              "grey moustache, warm easy smile, plain yellow hard hat, checkered shirt, navy blue work vest with ONLY the two big white letters 'MN' on the chest (no other words or letters anywhere), "
               "measuring tape on the belt, jeans, work boots. Fully original design, stylized, not a real person, no resemblance to existing characters or brands.")
+COLETE = "His vest shows only the two letters MN, clean and correct; no other text, letters or logos anywhere in the scene."
 VARIACOES = ["slim build, square glasses", "sturdy build, thick eyebrows", "short and round build, rosy cheeks"]
 
 PROMPT = """Você é o agente de TENDÊNCIAS do Grupo MN (Renan Material de Construção e G NUNES Areia Pedra & Transportes), em São Paulo.
 Entrega só no centro expandido. Personagem dos vídeos: Seu Tonico, mestre de obras simpático e direto.
 Passos: 1) veja com as ferramentas o que os clientes pesquisam no Google Ads das duas empresas e o que converte;
 2) pesquise na internet o que está em alta (época do ano, chuva, reforma, formatos de vídeo curto, dúvidas comuns de obra);
-3) chame `entregar_ideias` com 7 posts, um por dia, diferentes dos anteriores: 5 de formato "imagem" e 2 de formato "video".
+3) chame `entregar_ideias` com 7 posts, um por dia, diferentes dos anteriores: 6 de formato "imagem" e no máximo 1 de formato "video" (vídeo gasta muito saldo: regra do dono).
 Varie: dica de obra, dúvida comum, produto, bastidor do pátio, entrega.
 Regras: português simples; nada de preço, prazo, desconto, estoque ou promessa que ninguém confirmou; não cite concorrentes, famosos nem músicas;
 não dê cálculo estrutural nem orientação de segurança que dependa de engenheiro; fala do vídeo com no máximo 22 palavras (cabe em 10 segundos);
@@ -149,7 +150,7 @@ def buscar_ideias() -> int:
              "<h2>Posts da semana – Seu Tonico</h2><p>A equipe já aprovou e vai publicar 1 por dia sozinha. "
              "Se não quiser algum, abra e clique em recusar.</p>")
     for n, i in enumerate(ideias, 1):
-        formato = "video" if i["formato"] == "video" and videos < 2 else "imagem"
+        formato = "video" if i["formato"] == "video" and videos < 1 else "imagem"
         videos += formato == "video"
         token, quando = secrets.token_urlsafe(24), (base + timedelta(days=n)).isoformat()
         db.execute("INSERT INTO mk_ideias (token, data, dados, formato, publicar_em, lote, status) VALUES (?,?,?,?,?,?,?)",
@@ -227,6 +228,10 @@ def autonomo():
     if not config.MK_AUTONOMO:
         return
     db.execute("UPDATE mk_ideias SET status='aprovada' WHERE status='pendente'")
+    if _cfg("menos_video") != "1":
+        # dono em 01/01/2027: mais foto, pouco vídeo (vídeo come o saldo). O que ainda não foi produzido vira foto.
+        _cfg("menos_video", "1")
+        db.execute("UPDATE mk_ideias SET formato='imagem' WHERE status='aprovada' AND formato='video'")
     db.execute("UPDATE mk_ideias SET liberada_em=? WHERE status='pronta' AND liberada_em IS NULL AND postada_em IS NULL", (ads.hoje(),))
     futuras = db.rows("SELECT count(*) n FROM mk_ideias WHERE status IN ('aprovada','produzindo','pronta') AND postada_em IS NULL", ())[0]["n"]
     if futuras < 2 and _cfg("busca_auto") != ads.hoje():
@@ -248,8 +253,8 @@ def produzir_pendentes():
             db.execute("UPDATE mk_ideias SET status='produzindo' WHERE id=?", (r["id"],))
             i = json.loads(r["dados"])
             try:
-                img = _guardar(r["id"], "imagem", "jpg", _jpeg(gemini.imagem(f"Use the reference character exactly as he is. {i['prompt_imagem']}", rosto)))
-                vid = None if r["formato"] == "imagem" else _guardar(r["id"], "video", "mp4", gemini.video(f"{i['prompt_video']} He says in Brazilian Portuguese: \"{i['fala']}\"", rosto))
+                img = _guardar(r["id"], "imagem", "jpg", _jpeg(gemini.imagem(f"Use the reference character exactly as he is. {i['prompt_imagem']} {COLETE}", rosto)))
+                vid = None if r["formato"] == "imagem" else _guardar(r["id"], "video", "mp4", gemini.video(f"{i['prompt_video']} {COLETE} He says in Brazilian Portuguese: \"{i['fala']}\"", rosto))
             except Exception as ex:
                 log.exception("produção")
                 db.execute("UPDATE mk_ideias SET status='erro', erro=? WHERE id=?", (str(ex)[:300], r["id"]))
