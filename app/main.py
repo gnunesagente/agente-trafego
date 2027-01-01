@@ -114,8 +114,11 @@ async def lifespan(app: FastAPI):
     agenda.add_job(gerente_rodada, "cron", hour="6-21", minute=15, id="gerente_rodada")
     espiao.init()
     vendedor.init()
+    if not db.rows("SELECT 1 FROM aprendizados WHERE tema='estilo_vendas'"):
+        asyncio.get_event_loop().call_later(60, lambda: asyncio.ensure_future(vendedor_estudo()))
     agenda.add_job(espiao_rodada, "cron", day_of_week="mon-sat", hour="7,10,13,16,19", minute=40, id="espiao")
     agenda.add_job(vendedor_responder, "interval", minutes=2, id="vendedor_respostas")
+    agenda.add_job(vendedor_estudo, "cron", day_of_week="sun", hour=20, minute=0, id="vendedor_estudo")
     agenda.add_job(vendedor_contatos, "cron", day_of_week="mon-sat", hour="9,14", minute=0, id="vendedor_contatos")
     if caixa_email.ligado():
         agenda.add_job(ler_emails_do_dono, "interval", minutes=2, id="emails_dono")
@@ -183,6 +186,13 @@ async def vendedor_responder():
         await asyncio.to_thread(vendedor.responder_clientes)
     except Exception:
         log.exception("falha no vendedor (respostas)")
+
+
+async def vendedor_estudo():
+    try:
+        await asyncio.to_thread(vendedor.estudar_estilo)
+    except Exception:
+        log.exception("falha no estudo do vendedor")
 
 
 async def vendedor_contatos():

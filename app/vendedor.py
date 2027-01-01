@@ -25,6 +25,13 @@ CREATE TABLE IF NOT EXISTS vend_respondidas (msg_id INTEGER PRIMARY KEY);
 
 PROMPT = """Você é o VENDEDOR do Grupo MN no WhatsApp ({empresa_nome}). Atende construtoras, obras e empreiteiros.
 Fale como um bom vendedor de depósito: educado, direto, frases curtas, português do Brasil, sem emoji demais.
+Você nunca diz que é outra pessoa: é o vendedor da empresa.
+
+# Seu jeito de vender (método estudado — aplique, sem citar nomes ao cliente)
+{estilo}
+
+# O que a equipe sabe deste cliente (espião/marketing)
+{contexto}
 Objetivo: entender o que a obra precisa (material, quantidade em m³ ou sacos, endereço da obra, prazo) e fechar o pedido
 ou mandar o orçamento. Entregamos só no centro expandido de SP; pátio na Zona Norte (Limão).
 Preço: use SÓ a tabela abaixo. Se o produto não estiver na tabela, diga que vai confirmar o valor e mandar o orçamento
@@ -42,8 +49,9 @@ TOOLS = [
     {"name": "avisar_dono", "description": "Avisa o Renan/Anderson (pedido fechado, orçamento formal, preço que falta).",
      "input_schema": {"type": "object", "properties": {"texto": {"type": "string"}}, "required": ["texto"]}},
     {"name": "marcar", "description": "Muda a situação do cliente.",
-     "input_schema": {"type": "object", "properties": {"status": {"type": "string", "enum": ["respondeu", "cliente", "descartado"]},
-                                                       "nota": {"type": "string"}}, "required": ["status"]}},
+     "input_schema": {"type": "object", "properties": {"status": {"type": "string", "enum": ["respondeu", "orcamento", "negociacao", "cliente", "perdido", "descartado"]},
+                                                       "nota": {"type": "string"}, "proximo_passo": {"type": "string"},
+                                                       "proximo_em": {"type": "string", "description": "AAAA-MM-DD"}}, "required": ["status"]}},
 ]
 NOMES_EMPRESA = {"RENAN": "Renan Material de Construção", "GNUNES": "G NUNES Areia Pedra & Transportes"}
 
@@ -153,12 +161,14 @@ def responder_clientes() -> int:
                 equipe.dizer("vendedor", "dono", f"{lead['nome']} ({NOMES_EMPRESA[emp]}, {num}): {a['texto']}", rid)
                 return {"ok": True}
             if nome == "marcar":
-                db.execute("UPDATE leads SET status=?, notas=coalesce(notas,'')||? WHERE id=?",
-                           (a["status"], f" | {a.get('nota') or ''}", lead["lead_id"]))
+                db.execute("UPDATE leads SET status=?, notas=coalesce(notas,'')||?, proximo_passo=coalesce(?, proximo_passo), proximo_em=coalesce(?, proximo_em) WHERE id=?",
+                           (a["status"], f" | {a.get('nota') or ''}", a.get("proximo_passo"), a.get("proximo_em"), lead["lead_id"]))
                 return {"ok": True}
             return {"erro": "ferramenta desconhecida"}
 
-        sistema = PROMPT.format(empresa_nome=NOMES_EMPRESA[emp], precos=precos(emp))
+        info = db.rows("SELECT motivo, abordagem, notas FROM leads WHERE id=?", (lead["lead_id"],))[0]
+        ctx_lead = f"Por que é cliente: {info['motivo'] or '-'}\nGancho: {info['abordagem'] or '-'}\nNotas: {info['notas'] or '-'}\nDicas do marketing: {dicas_marketing()}"
+        sistema = PROMPT.format(empresa_nome=NOMES_EMPRESA[emp], precos=precos(emp), estilo=estilo(), contexto=ctx_lead)
         try:
             equipe._loop(sistema, f"Cliente: {lead['nome']}\n\n# Conversa\n{conversa}\n\nResponda a última mensagem do cliente.", TOOLS, ex, passos=4)
         except Exception:
@@ -179,3 +189,64 @@ def situacao() -> str:
     lig = ", ".join(f"{e}: {'ligado' if ligado(e) else 'NÃO ligado'}" + (f" (modelo '{config.VENDEDOR_MODELO.get(e)}')" if config.VENDEDOR_MODELO.get(e) else " (sem modelo aprovado)")
                     for e in ("RENAN", "GNUNES"))
     return f"WhatsApp: {lig}. Vendedor {'ativo' if config.VENDEDOR_ATIVO else 'desligado'}.\n# Clientes\n{espiao.resumo_leads(25)}"
+
+
+ESTUDO = """Você é o VENDEDOR do Grupo MN (areia, pedra, cimento, bloco para construtoras e obras em São Paulo).
+O dono pediu: pesquise na internet o jeito de vender e de falar do Alfredo Soares (vendedor e autor brasileiro, G4 Educação,
+"Bora Vender") e transforme num MÉTODO PRÁTICO para você usar no WhatsApp com construtoras, mestres de obra e empreiteiros.
+Use web_search (entrevistas, artigos, resumos dos livros e cursos). Escreva com SUAS palavras (não copie trechos longos):
+1) princípios dele (postura, relacionamento, follow-up, gerar valor antes de pedir, lidar com objeção de preço);
+2) o jeito de falar (tom, energia, frases curtas, perguntas) adaptado para o WhatsApp de um depósito de material;
+3) roteiro: primeira conversa, descobrir a necessidade da obra, proposta, objeções ("tá caro", "já tenho fornecedor",
+   "vou ver depois"), fechamento e pós-venda (pedir indicação);
+4) 8 a 12 frases-modelo curtas, no estilo, para usar com cliente de obra.
+Máximo 45 linhas. Comece direto pelo método."""
+
+
+def estilo() -> str:
+    init()
+    r = db.rows("SELECT texto FROM aprendizados WHERE tema='estilo_vendas' ORDER BY id DESC LIMIT 1")
+    return r[0]["texto"] if r else "(ainda estudando: seja direto, gere valor, pergunte da obra antes de falar de preço, sempre combine o próximo passo)"
+
+
+def estudar_estilo() -> str:
+    """Pesquisa o método de vendas pedido pelo dono e guarda como aprendizado da equipe."""
+    from . import equipe
+    texto = equipe._loop(ESTUDO, f"Hoje é {agora():%Y-%m-%d}. Faça o estudo agora.", [], lambda n, a: {"erro": "sem ferramenta"}, passos=6, web=True)
+    if texto and len(texto) > 200:
+        db.execute("INSERT INTO aprendizados (data, tema, texto) VALUES (?,?,?)", (agora().strftime("%Y-%m-%d"), "estilo_vendas", texto[:6000]))
+    return texto
+
+
+def dicas_marketing() -> str:
+    r = db.rows("SELECT texto FROM conversa WHERE de='marketing' AND para='vendedor' ORDER BY id DESC LIMIT 3")
+    return " | ".join(x["texto"][:300] for x in r) or "-"
+
+
+EQUIPE = """Você é o VENDEDOR do Grupo MN, numa CONVERSA com o gerente (não é com cliente).
+Você cuida do funil: novo → qualificado → contatado → respondeu → orcamento → negociacao → cliente (ou perdido).
+Use `funil` para ver os números, `atualizar_lead` para mudar estágio/próximo passo, `estudar_estilo` se o gerente pedir
+para estudar de novo o método de vendas. Responda em até 8 linhas: o que está no funil, o que trava, o que precisa do espião
+(mais clientes, contato comercial) e do marketing (argumento, oferta, material para mandar). Nunca invente número.
+
+# Seu método de vendas
+{estilo}"""
+
+TOOLS_EQUIPE = [
+    {"name": "funil", "description": "Números do funil e próximos passos.", "input_schema": {"type": "object", "properties": {}}},
+    {"name": "atualizar_lead", "description": "Muda estágio/próximo passo/abordagem de um cliente (pelo nome).",
+     "input_schema": {"type": "object", "properties": {"nome": {"type": "string"}, "status": {"type": "string"}, "abordagem": {"type": "string"},
+                                                       "proximo_passo": {"type": "string"}, "proximo_em": {"type": "string"}, "nota": {"type": "string"}},
+                      "required": ["nome"]}},
+    {"name": "estudar_estilo", "description": "Estuda de novo o método de vendas pedido pelo dono.", "input_schema": {"type": "object", "properties": {}}},
+]
+
+
+def exec_equipe(nome, a):
+    if nome == "funil":
+        return {"funil": espiao.funil(), "situacao": situacao()}
+    if nome == "atualizar_lead":
+        return espiao.atualizar_lead(a)
+    if nome == "estudar_estilo":
+        return {"metodo": (estudar_estilo() or "")[:1500]}
+    return {"erro": "ferramenta desconhecida"}

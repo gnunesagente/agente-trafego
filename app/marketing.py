@@ -111,8 +111,11 @@ def _guardar(ideia_id, tipo, ext, dados):
 # ------------------------------------------------------------------ tendências
 def buscar_ideias() -> int:
     antes = [json.loads(r["dados"])["titulo"] + f" ({r['status']})" for r in db.rows("SELECT dados, status FROM mk_ideias ORDER BY id DESC LIMIT 30")]
-    aprend = [r["texto"] for r in db.rows("SELECT texto FROM aprendizados ORDER BY id DESC LIMIT 20")]
-    msgs = [{"role": "user", "content": f"Hoje é {ads.hoje()}.\nIdeias anteriores: {antes or 'nenhuma'}\nAprendizados do agente de tráfego: {aprend or 'nenhum'}"}]
+    aprend = [r["texto"] for r in db.rows("SELECT texto FROM aprendizados WHERE tema<>'estilo_vendas' ORDER BY id DESC LIMIT 20")]
+    ref = db.rows("SELECT texto FROM aprendizados WHERE tema='estilo_vendas' ORDER BY id DESC LIMIT 1")
+    msgs = [{"role": "user", "content": f"Hoje é {ads.hoje()}.\nIdeias anteriores: {antes or 'nenhuma'}\nAprendizados do agente de tráfego: {aprend or 'nenhum'}"
+                                     f"\n\nREFERÊNCIA DE COMUNICAÇÃO (pedido do dono: o jeito do Alfredo Soares, adaptado ao Seu Tonico, sem citar o nome dele nos posts):\n{ref[0]['texto'][:3000] if ref else '(pesquise na internet como o Alfredo Soares comunica: direto, energia, gera valor, chama para a ação)'}"
+                                     "\nPosts também servem de MUNIÇÃO para o vendedor: pelo menos 2 da semana devem responder objeções de cliente de obra (preço, prazo, qualidade) ou puxar conversa no WhatsApp."}]
     tools = [t for t in agent.TOOLS if t["name"] in SO_LEITURA] + [ENTREGAR, agent.WEB_SEARCH]
     ideias = None
     for _ in range(15):

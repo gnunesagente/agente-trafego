@@ -40,7 +40,7 @@ A) CLIENTES (o mais importante): ache empresas que compram esse material na noss
    condomínios e escolas com obra, prefeitura/subprefeitura (licitação aberta), lojas pequenas de material que revendem.
    Fontes boas: Google Maps/listas de empresas, sites das construtoras ("lançamento", "obra", "em construção" + bairro),
    notícias de obra, placas de alvará citadas na internet, Instagram comercial, diários oficiais/licitações.
-   Para cada um chame `salvar_lead` com o que achou de PÚBLICO e COMERCIAL (telefone/WhatsApp da empresa, site, e-mail
+   Para cada um chame `salvar_lead` (com `abordagem`: o gancho para o vendedor) com o que achou de PÚBLICO e COMERCIAL (telefone/WhatsApp da empresa, site, e-mail
    comercial, endereço da obra). NUNCA salve dado pessoal de pessoa física (CPF, celular particular de morador).
    Prioridade 1 = obra/empresa a até ~5 km do pátio; 2 = resto do centro expandido; não salve fora do centro expandido.
 B) CONCORRÊNCIA: veja o que os depósitos, areais e lojas de material da região estão fazendo (anúncio no Google,
@@ -48,6 +48,8 @@ B) CONCORRÊNCIA: veja o que os depósitos, areais e lojas de material da regiã
    Para cada coisa útil chame `salvar_concorrencia` e, se der ideia de post para nós, `ideia_para_marketing`
    (diga qual concorrente fez, o que fez e como o Seu Tonico pode fazer melhor). Só post orgânico/Facebook/Instagram:
    nada de anúncio com foto/vídeo no Google Ads (regra do dono).
+C) VENDEDOR: quando achar um cliente muito bom (obra grande começando, construtora perto do pátio), diga no fim para o
+   vendedor o porquê e o gancho. Você é o agente MAIS IMPORTANTE da equipe: sem cliente novo não tem venda.
 Não repita o que já está na lista abaixo. Não invente telefone nem obra: só o que a fonte mostra, e diga a fonte.
 No fim, escreva 3 a 6 linhas para a equipe: quantos clientes novos, os melhores (por quê) e o que a concorrência está fazendo."""
 
@@ -59,6 +61,7 @@ TOOLS = [
          "whatsapp": {"type": "string"}, "email": {"type": "string"}, "site": {"type": "string"}, "instagram": {"type": "string"},
          "cnpj": {"type": "string"}, "fonte": {"type": "string", "description": "link de onde veio"},
          "motivo": {"type": "string", "description": "por que é bom cliente (obra grande, perto do pátio...)"},
+         "abordagem": {"type": "string", "description": "como o vendedor deve chegar nesse cliente: o que ele precisa, a dor, o gancho (ex.: obra começando fundação, vai precisar de pedra 1 e areia)"},
          "prioridade": {"type": "integer", "enum": [1, 2]}}, "required": ["nome", "fonte", "motivo", "prioridade"]}},
     {"name": "salvar_concorrencia", "description": "Guarda o que um concorrente está fazendo.",
      "input_schema": {"type": "object", "properties": {"concorrente": {"type": "string"}, "o_que_faz": {"type": "string"},
@@ -68,9 +71,16 @@ TOOLS = [
 ]
 
 
+ESTAGIOS = ["novo", "qualificado", "contatado", "respondeu", "orcamento", "negociacao", "cliente", "perdido", "descartado"]
+
+
 def init():
     with db.conn() as c:
         c.executescript(SCHEMA)
+        cols = {r[1] for r in c.execute("PRAGMA table_info(leads)")}
+        for col in ("abordagem TEXT", "proximo_passo TEXT", "proximo_em TEXT", "valor_estimado TEXT"):
+            if col.split()[0] not in cols:
+                c.execute(f"ALTER TABLE leads ADD COLUMN {col}")
 
 
 def agora():
@@ -96,10 +106,10 @@ def salvar_lead(a: dict) -> dict:
     if db.rows("SELECT 1 FROM leads WHERE chave=?", (chave,)):
         return {"ja_existe": True}
     db.execute("""INSERT INTO leads (criado_em, nome, tipo, endereco, bairro, telefone, whatsapp, email, site, instagram, cnpj,
-                  fonte, motivo, prioridade, chave) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                  fonte, motivo, prioridade, chave, abordagem) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                (agora().strftime("%Y-%m-%d %H:%M"), a.get("nome"), a.get("tipo"), a.get("endereco"), a.get("bairro"),
                 a.get("telefone"), _so_digitos(a.get("whatsapp")) or None, a.get("email"), a.get("site"), a.get("instagram"),
-                a.get("cnpj"), a.get("fonte"), a.get("motivo"), int(a.get("prioridade") or 2), chave))
+                a.get("cnpj"), a.get("fonte"), a.get("motivo"), int(a.get("prioridade") or 2), chave, a.get("abordagem")))
     return {"ok": True}
 
 
@@ -157,3 +167,31 @@ def rodada_com_foco(foco: str, rid: str) -> str:
         return rodada(rid) or "feito"
     finally:
         PROMPT = base
+
+
+def funil() -> str:
+    init()
+    cont = {r["status"]: r["n"] for r in db.rows("SELECT status, count(*) n FROM leads GROUP BY status")}
+    linha = " → ".join(f"{e} {cont.get(e, 0)}" for e in ESTAGIOS)
+    prox = db.rows("SELECT nome, status, proximo_passo, proximo_em FROM leads WHERE proximo_passo IS NOT NULL AND status NOT IN ('cliente','perdido','descartado') ORDER BY proximo_em LIMIT 15")
+    return "Funil: " + linha + ("\nPróximos passos:\n" + "\n".join(f"- {r['proximo_em'] or '?'} {r['nome']} ({r['status']}): {r['proximo_passo']}" for r in prox) if prox else "")
+
+
+def atualizar_lead(a: dict) -> dict:
+    """Usado pelo gerente/vendedor: muda estágio, anota próximo passo e abordagem. Procura pelo nome (parte do nome serve)."""
+    init()
+    r = db.rows("SELECT id FROM leads WHERE nome LIKE ? ORDER BY id DESC LIMIT 1", (f"%{a.get('nome', '')}%",)) if a.get("nome") else []
+    if not r:
+        return {"erro": "cliente não achado pelo nome"}
+    campos, vals = [], []
+    for k in ("status", "abordagem", "proximo_passo", "proximo_em", "valor_estimado"):
+        if a.get(k):
+            if k == "status" and a[k] not in ESTAGIOS:
+                return {"erro": f"estágio inválido; use {ESTAGIOS}"}
+            campos.append(f"{k}=?"); vals.append(a[k])
+    if a.get("nota"):
+        campos.append("notas=coalesce(notas,'')||?"); vals.append(f" | {agora():%d/%m} {a['nota']}")
+    if not campos:
+        return {"erro": "nada para mudar"}
+    db.execute(f"UPDATE leads SET {', '.join(campos)} WHERE id=?", (*vals, r[0]["id"]))
+    return {"ok": True}
